@@ -2044,7 +2044,10 @@ const DIYANET_ALL_LOCATIONS = [];
       // Only country labels are fixed to the API's Turkish "name" field.
       // Keep the previous state/city localization behavior unchanged.
       if (obj.locationKind === "country") {
-        return String(obj.nameTr || obj.apiName || obj.name || obj.nameEn || obj.nameNl || "");
+        const preferredCountryName = state.lang === "tr"
+          ? (obj.nameTr || obj.apiName || obj.name || obj.nameEn || obj.nameNl)
+          : (obj.nameEn || obj.nameNl || obj.nameTr || obj.apiName || obj.name);
+        return String(preferredCountryName || "");
       }
       const preferred = state.lang === "tr"
         ? (obj.nameTr || obj.apiName || obj.name || obj.nameEn || obj.nameNl)
