@@ -1682,10 +1682,10 @@ const DIYANET_ALL_LOCATIONS = [];
     return matches.length === 1 ? matches[0] : null;
   }
   function normalizeImsakiyemLocation(item, countryId, kind = "district") {
-    // Country records may expose country_id; prefer it when present, then
-    // retain compatibility with the documented Mongo-style _id field.
+    // The documented country record uses _id as its own identity.
+    // country_id on state/district records is the parent-country relation.
     const idValue = kind === "country"
-      ? (item?.country_id ?? item?.countryId ?? item?._id ?? item?.id)
+      ? (item?._id ?? item?.id ?? item?.countryId ?? item?.country_id)
       : (item?._id ?? item?.id ?? item?.[kind + "Id"] ?? item?.[kind + "_id"]);
     const id = String(idValue ?? "").trim();
 
