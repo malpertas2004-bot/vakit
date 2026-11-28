@@ -573,6 +573,17 @@ details.nav-item > summary:hover{background:#163b30}
   /* User-requested visual cleanup. */
   #cityCountBadge, #liveDot, #zikrCurrentPhrase, #diyanetSourceGroup { display:none !important; }
 
+  .quote-original-label{margin:0 0 6px;color:var(--muted);font-size:11px;font-weight:750;letter-spacing:.03em}
+  .quote-text[lang="ar"]{direction:rtl;text-align:right;font-size:19px;line-height:2.05;font-family:"Noto Naskh Arabic","Amiri","Times New Roman",serif}
+  .quote-translation-widget{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+  .quote-translation-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .quote-translation-controls label{font-size:12px;font-weight:750;color:var(--muted);margin-right:auto}
+  .quote-translation-controls select{width:auto;min-width:118px;max-width:100%;padding:7px 9px;font-size:12px}
+  .quote-translation-controls button:disabled{opacity:.55;cursor:wait}
+  .quote-translation{margin:10px 0 0;padding:11px 12px;border-left:3px solid var(--gold);border-radius:8px;background:var(--panel-alt);font-size:14px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
+  .quote-translation-status{min-height:16px;margin-top:5px;color:var(--muted);font-size:11px}
+  @media(max-width:420px){.quote-translation-controls{gap:6px}.quote-translation-controls label{width:100%}.quote-translation-controls select{flex:1}}
+
   /* Hide technical prayer API diagnostics and the separate language panel. */
   #apiInfoBox,
   #hadithCard .api-info,
@@ -809,7 +820,19 @@ details.nav-item > summary:hover{background:#163b30}
       </div>
     </div>
     <div class="quote-box" aria-live="polite">
-      <p class="quote-text" id="hadithText">Rastgele hadis yükleniyor…</p>
+      <div class="quote-original-label" id="hadithOriginalLabel">Orijinal metin (Arapça)</div>
+      <p class="quote-text" id="hadithText" lang="ar" dir="rtl">Rastgele hadis yükleniyor…</p>
+      <div class="quote-translation-widget">
+        <div class="quote-translation-controls">
+          <label for="hadithTranslateLanguage" id="hadithTranslateLabel">Google Translate</label>
+          <select id="hadithTranslateLanguage" aria-label="Hadis çeviri dili">
+            <option value="tr">Türkçe</option><option value="en">English</option><option value="nl">Nederlands</option>
+          </select>
+          <button type="button" class="small-btn" id="hadithTranslateBtn">Çevir</button>
+        </div>
+        <p class="quote-translation" id="hadithTranslation" lang="tr" hidden></p>
+        <div class="quote-translation-status" id="hadithTranslateStatus" role="status" aria-live="polite"></div>
+      </div>
       <div class="quote-commentary" id="hadithCommentary" style="display:none"></div>
       <div class="quote-meta" id="hadithMeta" style="display:none"></div>
       <div class="quote-source" id="hadithSource">-</div>
@@ -834,7 +857,19 @@ details.nav-item > summary:hover{background:#163b30}
       </div>
     </div>
     <div class="quote-box" aria-live="polite">
-      <p class="quote-text" id="quranText">Rastgele Kur’an ayeti yükleniyor…</p>
+      <div class="quote-original-label" id="quranOriginalLabel">Orijinal metin (Arapça)</div>
+      <p class="quote-text" id="quranText" lang="ar" dir="rtl">Rastgele Kur’an ayeti yükleniyor…</p>
+      <div class="quote-translation-widget">
+        <div class="quote-translation-controls">
+          <label for="quranTranslateLanguage" id="quranTranslateLabel">Google Translate</label>
+          <select id="quranTranslateLanguage" aria-label="Kur’an çeviri dili">
+            <option value="tr">Türkçe</option><option value="en">English</option><option value="nl">Nederlands</option>
+          </select>
+          <button type="button" class="small-btn" id="quranTranslateBtn">Çevir</button>
+        </div>
+        <p class="quote-translation" id="quranTranslation" lang="tr" hidden></p>
+        <div class="quote-translation-status" id="quranTranslateStatus" role="status" aria-live="polite"></div>
+      </div>
       <div class="quote-commentary" id="quranCommentary" style="display:none"></div>
       <div class="quote-meta" id="quranMeta" style="display:none"></div>
       <div class="quote-source" id="quranSource">-</div>
@@ -1205,6 +1240,13 @@ details.nav-item > summary:hover{background:#163b30}
       copyBtn: "Kopyala",
       copiedBtn: "Kopyalandı!",
       hadithCardTitle: "Hadis-i Şerif",
+      quoteOriginalArabic: "Orijinal metin (Arapça)",
+      googleTranslateLabel: "Google Translate",
+      translateButton: "Çevir",
+      translationInProgress: "Google Translate çeviri yapıyor…",
+      translationReady: "Çeviri hazır.",
+      translationFailed: "Çeviri yapılamadı. Yeniden deneyin.",
+      translationMissing: "Çevrilecek orijinal metin bulunamadı.",
       refreshHadithBtn: "Yeni Hadis",
       hadithPlaceholder: "Rastgele hadis hazırlanıyor…",
       hadithFetching: "Türkçe hadis alınıyor…",
@@ -1349,6 +1391,13 @@ details.nav-item > summary:hover{background:#163b30}
       copyBtn: "Copy",
       copiedBtn: "Copied!",
       hadithCardTitle: "Hadith",
+      quoteOriginalArabic: "Original text (Arabic)",
+      googleTranslateLabel: "Google Translate",
+      translateButton: "Translate",
+      translationInProgress: "Google Translate is translating…",
+      translationReady: "Translation ready.",
+      translationFailed: "Translation failed. Please try again.",
+      translationMissing: "No original text is available to translate.",
       refreshHadithBtn: "New Hadith",
       hadithPlaceholder: "A random hadith is being prepared…",
       hadithFetching: "Fetching English hadith…",
@@ -1493,6 +1542,13 @@ details.nav-item > summary:hover{background:#163b30}
       copyBtn: "Kopiëren",
       copiedBtn: "Gekopieerd!",
       hadithCardTitle: "Hadith",
+      quoteOriginalArabic: "Oorspronkelijke tekst (Arabisch)",
+      googleTranslateLabel: "Google Translate",
+      translateButton: "Vertalen",
+      translationInProgress: "Google Translate is aan het vertalen…",
+      translationReady: "Vertaling gereed.",
+      translationFailed: "Vertalen is mislukt. Probeer het opnieuw.",
+      translationMissing: "Geen originele tekst beschikbaar om te vertalen.",
       refreshHadithBtn: "Nieuwe Hadith",
       hadithPlaceholder: "Een willekeurige hadith wordt voorbereid…",
       hadithFetching: "Nederlandse hadith ophalen…",
@@ -1755,7 +1811,9 @@ const DIYANET_ALL_LOCATIONS = [];
     nextQuranAt: Date.now() + QUOTE_ROTATE_MS,
     lastRenderedEmptySig: "",
     qasraSearchResults: [],
-    qasraPendingLocation: null
+    qasraPendingLocation: null,
+    hadithOriginalText: "",
+    quranOriginalText: ""
   };
 
   const adhanUrls = { Fajr: null, Dhuhr: null, Asr: null, Maghrib: null, Isha: null };
@@ -1765,7 +1823,9 @@ const DIYANET_ALL_LOCATIONS = [];
   const inflight = {
     prayer: null,
     hadith: null,
-    quran: null
+    quran: null,
+    hadithTranslation: null,
+    quranTranslation: null
   };
 
   function renewSignal(domain) {
@@ -2207,6 +2267,7 @@ const DIYANET_ALL_LOCATIONS = [];
   }
 
   const RELIGIOUS_TRANSLATION_CACHE = new Map();
+  const GOOGLE_RELIGIOUS_TRANSLATION_CACHE = new Map();
 
   function utf8Length(value) {
     return new TextEncoder().encode(String(value)).length;
@@ -2263,6 +2324,44 @@ const DIYANET_ALL_LOCATIONS = [];
     const rows = Array.isArray(response.data?.[0]) ? response.data[0] : [];
     const translated = rows.map(row => Array.isArray(row) ? row[0] || "" : "").join("");
     if (!translated) throw new Error("Google Translate fallback returned no text");
+    return translated;
+  }
+
+  async function translateReligiousTextWithGoogle(rawText, fromLang, toLang, signal) {
+    const original = String(rawText ?? "");
+    const from = String(fromLang || "ar").toLowerCase();
+    const to = String(toLang || state.lang || "tr").toLowerCase();
+    if (!original.trim()) throw new Error("No source text");
+    if (from === to) return original;
+    if (!["tr", "en", "nl"].includes(to)) throw new Error("Unsupported target language");
+
+    const cacheKey = from + "|" + to + "|" + original;
+    if (GOOGLE_RELIGIOUS_TRANSLATION_CACHE.has(cacheKey)) {
+      return GOOGLE_RELIGIOUS_TRANSLATION_CACHE.get(cacheKey);
+    }
+
+    const translatedLines = [];
+    for (const line of original.split(/(\r?\n)/)) {
+      if (signal?.aborted) throw new Error("Translation aborted");
+      if (!line || /^\r?\n$/.test(line) || !line.trim()) {
+        translatedLines.push(line);
+        continue;
+      }
+      const chunks = splitTranslationLine(line);
+      const translatedChunks = [];
+      for (const chunk of chunks) {
+        if (signal?.aborted) throw new Error("Translation aborted");
+        translatedChunks.push(await translateChunkWithGoogleFallback(chunk, from, to, signal));
+      }
+      translatedLines.push(translatedChunks.join(" "));
+    }
+    const translated = translatedLines.join("");
+    if (!translated.trim()) throw new Error("Google Translate returned an empty translation.");
+    GOOGLE_RELIGIOUS_TRANSLATION_CACHE.set(cacheKey, translated);
+    if (GOOGLE_RELIGIOUS_TRANSLATION_CACHE.size > 120) {
+      const oldest = GOOGLE_RELIGIOUS_TRANSLATION_CACHE.keys().next().value;
+      GOOGLE_RELIGIOUS_TRANSLATION_CACHE.delete(oldest);
+    }
     return translated;
   }
 
@@ -4352,7 +4451,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
   }
 
   async function fetchCleanFromHadeethEnc(selLang, seedNo, signal) {
-    const hLang = selLang === "tr" ? "tr" : selLang === "nl" ? "nl" : "en";
+    const hLang = selLang === "ar" ? "ar" : selLang === "tr" ? "tr" : selLang === "nl" ? "nl" : "en";
     let categories = [];
     try {
       const { data: categoryPayload } = await fetchApiPayloadWithTimeout(
@@ -4710,77 +4809,76 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
 
   async function loadRandomHadith() {
     const signal = renewSignal("hadith");
+    renewSignal("hadithTranslation");
+    state.hadithOriginalText = "";
     state.nextHadithAt = Date.now() + QUOTE_ROTATE_MS;
     state.selectedHadithApi = "random";
-    const sourceLang = state.lang || "tr";
     const started = performance.now();
     $("hadithText").textContent = t("hadithFetching");
+    $("hadithText").setAttribute("lang", "ar");
+    $("hadithText").setAttribute("dir", "rtl");
+    resetReligiousTranslationUI("hadith");
     renderHadithCommentary("");
     clearApiResponseDetails("hadithMeta");
 
-    const providers = ["ummah", "fawaz", "hadeethenc"];
-
+    const providers = ["ummah", "random", "sahih", "hadeethenc"];
     try {
       let result = null;
       for (const provider of providers) {
         if (signal.aborted) return;
         try {
           if (provider === "ummah") {
-            result = await fetchUmmahHadith(sourceLang, signal);
-          } else if (provider === "fawaz") {
-            result = await fetchLiveHadithInLang(
-              sourceLang,
-              HADITH_BOOKS[Math.floor(Math.random() * HADITH_BOOKS.length)],
-              Math.floor(Math.random() * 2500) + 1,
-              signal
-            );
+            result = await fetchUmmahHadith("ar", signal);
+          } else if (provider === "random") {
+            result = await fetchRandomHadithApi("ar", signal);
+          } else if (provider === "sahih") {
+            result = await fetchSahihHadithApi("ar", signal);
           } else if (provider === "hadeethenc") {
-            result = await fetchCleanFromHadeethEnc(sourceLang, Math.floor(Math.random() * 2500) + 1, signal);
+            result = await fetchCleanFromHadeethEnc("ar", Math.floor(Math.random() * 2500) + 1, signal);
           }
-          if (typeof result?.text === "string" && result.text.length > 0) break;
+          if (typeof result?.text === "string" && result.text.trim() &&
+              (result.sourceLanguage || "ar") === "ar") break;
+          result = null;
         } catch (error) {
           if (signal.aborted) throw error;
           result = null;
         }
       }
-      if (typeof result?.text !== "string" || !result.text.length) {
-        throw new Error("No hadith text was returned by the configured API pool");
-      }
-
-      let displayText = result.text;
-      const actualSourceLang = result.sourceLanguage || sourceLang;
-      if (actualSourceLang !== state.lang) {
-        try {
-          displayText = await translateReligiousText(result.text, actualSourceLang, state.lang, signal);
-        } catch (translationError) {
-          if (signal.aborted) return;
-          displayText = result.text;
-        }
+      if (typeof result?.text !== "string" || !result.text.trim() ||
+          (result.sourceLanguage || "ar") !== "ar") {
+        throw new Error("No Arabic hadith text was returned by the configured API pool");
       }
       if (signal.aborted) return;
 
-      $("hadithText").textContent = displayText;
+      state.hadithOriginalText = result.text;
+      $("hadithText").textContent = result.text;
+      $("hadithText").setAttribute("lang", "ar");
+      $("hadithText").setAttribute("dir", "rtl");
       const ms = Math.round(performance.now() - started);
       renderHadithSourceCredit(result.source, result.provider);
       $("hadithApiProvider").textContent = result.provider || "Hadith API";
       $("hadithApiStatus").textContent = "200 OK · " + ms + " ms";
       $("hadithApiStatus").className = "api-val ok";
-      $("hadithApiRef").textContent = (result.ref || "-") + " · " + state.lang.toUpperCase();
+      $("hadithApiRef").textContent = (result.ref || "-") + " · AR → " + state.lang.toUpperCase();
       $("hadithApiUpdated").textContent = formatClock();
       $("hadithApiUrl").textContent = result.liveUrl || "-";
+      await translateReligiousQuote("hadith", state.lang);
     } catch (error) {
       if (signal.aborted) return;
       const message = state.lang === "tr"
-        ? "Açık hadis API kaynaklarından kayıt alınamadı. “Yeni Hadis” ile tekrar deneyin."
+        ? "Açık hadis API kaynaklarından Arapça kayıt alınamadı. “Yeni Hadis” ile tekrar deneyin."
         : state.lang === "nl"
-          ? "Er kon geen hadith uit de open API-bronnen worden opgehaald. Probeer opnieuw."
-          : "No hadith record could be fetched from the open API sources. Please try again.";
+          ? "Er kon geen Arabische hadith uit de open API-bronnen worden opgehaald. Probeer opnieuw."
+          : "No Arabic hadith could be fetched from the open API sources. Please try again.";
       $("hadithText").textContent = message;
+      $("hadithText").setAttribute("lang", state.lang);
+      $("hadithText").setAttribute("dir", "auto");
+      resetReligiousTranslationUI("hadith");
       renderHadithSourceCredit("-", "");
       $("hadithApiProvider").textContent = "Hadith API pool";
       $("hadithApiStatus").textContent = "No record · " + Math.round(performance.now() - started) + " ms";
       $("hadithApiStatus").className = "api-val warn";
-      $("hadithApiRef").textContent = state.lang.toUpperCase();
+      $("hadithApiRef").textContent = "AR · " + state.lang.toUpperCase();
       $("hadithApiUpdated").textContent = formatClock();
       $("hadithApiUrl").textContent = "-";
       clearApiResponseDetails("hadithMeta");
@@ -4979,26 +5077,37 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     const payload = response.data?.data || response.data;
     const verse = payload?.verse || payload;
     const translations = verse?.translations || {};
-    const candidates = lang === "tr"
-      ? [["turkish", "tr"]]
-      : lang === "nl"
-        ? [["dutch", "nl"], ["english", "en"], ["sahih_international", "en"], ["pickthall", "en"]]
-        : [["sahih_international", "en"], ["english", "en"], ["pickthall", "en"], ["yusuf_ali", "en"]];
     let text = "";
-    let sourceLanguage = lang;
-    for (const [key, language] of candidates) {
-      const candidate = translations[key] ?? verse?.[key];
-      if (typeof candidate === "string" && candidate.trim().length > 5) {
-        text = candidate;
-        sourceLanguage = language;
-        break;
+    let sourceLanguage = "ar";
+
+    if (lang === "ar") {
+      const arabicCandidate = verse?.arabic ?? verse?.text_uthmani ??
+        verse?.arabic_text ?? translations?.arabic ?? translations?.ar;
+      if (typeof arabicCandidate === "string" && arabicCandidate.trim().length > 5) {
+        text = arabicCandidate;
+      } else if (arabicCandidate && typeof arabicCandidate === "object") {
+        text = findRawApiText(arabicCandidate, ["text_uthmani", "arabic", "text", "content"])?.text || "";
       }
-      if (candidate && typeof candidate === "object") {
-        const found = findRawApiText(candidate, ["text", "translation", "content"]);
-        if (found?.text) {
-          text = found.text;
+    } else {
+      const candidates = lang === "tr"
+        ? [["turkish", "tr"]]
+        : lang === "nl"
+          ? [["dutch", "nl"], ["english", "en"], ["sahih_international", "en"], ["pickthall", "en"]]
+          : [["sahih_international", "en"], ["english", "en"], ["pickthall", "en"], ["yusuf_ali", "en"]];
+      for (const [key, language] of candidates) {
+        const candidate = translations[key] ?? verse?.[key];
+        if (typeof candidate === "string" && candidate.trim().length > 5) {
+          text = candidate;
           sourceLanguage = language;
           break;
+        }
+        if (candidate && typeof candidate === "object") {
+          const found = findRawApiText(candidate, ["text", "translation", "content"]);
+          if (found?.text) {
+            text = found.text;
+            sourceLanguage = language;
+            break;
+          }
         }
       }
     }
@@ -5149,74 +5258,70 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
 
   async function loadRandomQuran() {
     const signal = renewSignal("quran");
+    renewSignal("quranTranslation");
+    state.quranOriginalText = "";
     state.nextQuranAt = Date.now() + QUOTE_ROTATE_MS;
     state.selectedQuranApi = "random";
-    const sourceLang = state.lang || "tr";
+    const sourceLang = "ar";
     const ref = pickRandomQuranReference();
     const started = performance.now();
     $("quranText").textContent = t("quranFetching");
+    $("quranText").setAttribute("lang", "ar");
+    $("quranText").setAttribute("dir", "rtl");
+    resetReligiousTranslationUI("quran");
     renderQuranCommentary("");
     clearApiResponseDetails("quranMeta");
 
-    const providers = ["ummahapi", "fawaz"];
-
+    const providers = ["ummahapi", "telawa", "ayahquran", "quranproject", "surahpk"];
     try {
       let result = null;
       for (const provider of providers) {
         if (signal.aborted) return;
-        let source = null;
-        if (provider === "fawaz") {
-          const editions = [...(QURAN_TRANSLATION_SOURCES[sourceLang] || QURAN_TRANSLATION_SOURCES.tr)];
-          if (!editions.length) continue;
-          source = editions[Math.floor(Math.random() * editions.length)];
-        }
         try {
-          result = await fetchQuranFromProvider(provider, ref, sourceLang, signal, source);
-          if (typeof result?.text === "string" && result.text.length > 0) break;
+          result = await fetchQuranFromProvider(provider, ref, sourceLang, signal, null);
+          if (typeof result?.text === "string" && result.text.trim() &&
+              (result.sourceLanguage || "ar") === "ar") break;
+          result = null;
         } catch (error) {
           if (signal.aborted) throw error;
           result = null;
         }
       }
-      if (typeof result?.text !== "string" || !result.text.length) {
-        throw new Error("No Quran text was returned by the configured API pool");
-      }
-
-      let displayText = result.text;
-      const actualSourceLang = result.sourceLanguage || sourceLang;
-      if (actualSourceLang !== state.lang) {
-        try {
-          displayText = await translateReligiousText(result.text, actualSourceLang, state.lang, signal);
-        } catch (translationError) {
-          if (signal.aborted) return;
-          displayText = result.text;
-        }
+      if (typeof result?.text !== "string" || !result.text.trim() ||
+          (result.sourceLanguage || "ar") !== "ar") {
+        throw new Error("No original Arabic Quran text was returned by the configured API pool");
       }
       if (signal.aborted) return;
 
-      const ms = Math.round(performance.now() - started);
+      state.quranOriginalText = result.text;
       const displayedRef = result.ref || (ref.surah + ":" + ref.verse);
-      $("quranText").textContent = displayText;
+      $("quranText").textContent = result.text;
+      $("quranText").setAttribute("lang", "ar");
+      $("quranText").setAttribute("dir", "rtl");
       $("quranSource").textContent = "Kur’an · " + displayedRef + " · " + (result.source || result.provider || "Quran API");
       $("quranApiProvider").textContent = result.provider || result.source || "Quran API";
-      $("quranApiStatus").textContent = "200 OK · " + ms + " ms";
+      $("quranApiStatus").textContent = "200 OK · " + Math.round(performance.now() - started) + " ms";
       $("quranApiStatus").className = "api-val ok";
-      $("quranApiRef").textContent = displayedRef + " · " + state.lang.toUpperCase();
+      $("quranApiRef").textContent = displayedRef + " · AR → " + state.lang.toUpperCase();
       $("quranApiUpdated").textContent = formatClock();
-      $("quranApiUrl").textContent = result.url || "-";
+      $("quranApiUrl").textContent = result.url || "";
+      await translateReligiousQuote("quran", state.lang);
     } catch (error) {
       if (signal.aborted) return;
       const message = state.lang === "tr"
-        ? "Açık Kur’an API kaynaklarından ayet alınamadı. “Yeni Ayet” ile tekrar deneyin."
+        ? "Açık Kur’an API kaynaklarından Arapça ayet alınamadı. “Yeni Ayet” ile tekrar deneyin."
         : state.lang === "nl"
-          ? "Er kon geen Koranvers uit de open API-bronnen worden opgehaald. Probeer opnieuw."
-          : "No Quran verse could be fetched from the open API sources. Please try again.";
+          ? "Er kon geen Arabisch Koranvers uit de open API-bronnen worden opgehaald. Probeer opnieuw."
+          : "No original Arabic Quran verse could be fetched from the open API sources. Please try again.";
       $("quranText").textContent = message;
+      $("quranText").setAttribute("lang", state.lang);
+      $("quranText").setAttribute("dir", "auto");
+      resetReligiousTranslationUI("quran");
       $("quranSource").textContent = "Kur’an · " + ref.surah + ":" + ref.verse;
       $("quranApiProvider").textContent = "Quran API pool";
       $("quranApiStatus").textContent = "No record · " + Math.round(performance.now() - started) + " ms";
       $("quranApiStatus").className = "api-val warn";
-      $("quranApiRef").textContent = ref.surah + ":" + ref.verse + " · " + state.lang.toUpperCase();
+      $("quranApiRef").textContent = ref.surah + ":" + ref.verse + " · AR → " + state.lang.toUpperCase();
       $("quranApiUpdated").textContent = formatClock();
       $("quranApiUrl").textContent = "-";
     }
@@ -5475,6 +5580,69 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     $("quranLangBadge").textContent = badge;
   }
 
+  function updateReligiousTranslationUI() {
+    for (const kind of ["hadith", "quran"]) {
+      const prefix = kind === "hadith" ? "hadith" : "quran";
+      const label = $(prefix + "TranslateLabel");
+      const originalLabel = $(prefix + "OriginalLabel");
+      const select = $(prefix + "TranslateLanguage");
+      const button = $(prefix + "TranslateBtn");
+      if (label) label.textContent = t("googleTranslateLabel");
+      if (originalLabel) originalLabel.textContent = t("quoteOriginalArabic");
+      if (select) select.value = state.lang;
+      if (button && !button.disabled) button.textContent = t("translateButton");
+    }
+  }
+
+  function resetReligiousTranslationUI(kind) {
+    const prefix = kind === "hadith" ? "hadith" : "quran";
+    const output = $(prefix + "Translation");
+    const status = $(prefix + "TranslateStatus");
+    const button = $(prefix + "TranslateBtn");
+    if (output) { output.textContent = ""; output.hidden = true; output.lang = state.lang; }
+    if (status) status.textContent = "";
+    if (button) { button.disabled = false; button.textContent = t("translateButton"); }
+  }
+
+  async function translateReligiousQuote(kind, targetLang) {
+    const config = kind === "hadith"
+      ? { prefix: "hadith", sourceKey: "hadithOriginalText", signalKey: "hadithTranslation" }
+      : kind === "quran"
+        ? { prefix: "quran", sourceKey: "quranOriginalText", signalKey: "quranTranslation" }
+        : null;
+    if (!config) return;
+    const target = ["tr", "en", "nl"].includes(String(targetLang || "").toLowerCase())
+      ? String(targetLang).toLowerCase() : state.lang;
+    const original = String(state[config.sourceKey] || "");
+    const select = $(config.prefix + "TranslateLanguage");
+    const output = $(config.prefix + "Translation");
+    const status = $(config.prefix + "TranslateStatus");
+    const button = $(config.prefix + "TranslateBtn");
+    if (select) select.value = target;
+    if (!original.trim()) {
+      if (status) status.textContent = t("translationMissing");
+      return;
+    }
+
+    const signal = renewSignal(config.signalKey);
+    if (output) { output.textContent = ""; output.hidden = true; output.lang = target; }
+    if (button) { button.disabled = true; button.textContent = t("translationInProgress"); }
+    if (status) status.textContent = t("translationInProgress");
+    try {
+      const translated = await translateReligiousTextWithGoogle(original, "ar", target, signal);
+      if (signal.aborted || state[config.sourceKey] !== original) return;
+      if (output) { output.textContent = translated; output.hidden = false; output.lang = target; }
+      if (status) status.textContent = t("translationReady");
+    } catch (error) {
+      if (signal.aborted) return;
+      if (status) status.textContent = t("translationFailed");
+    } finally {
+      if (!signal.aborted) {
+        if (button) { button.disabled = false; button.textContent = t("translateButton"); }
+      }
+    }
+  }
+
   function applyLanguageUI(reloadQuotes = false) {
     document.documentElement.lang = state.lang;
     document.querySelectorAll(".lang-btn").forEach(btn => {
@@ -5537,6 +5705,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     updateCalendarUI();
     updateZikrUI();
     updateReligiousLanguageUI();
+    updateReligiousTranslationUI();
     if (!state.selectedHadithApi) { $("hadithText").textContent = t("hadithPlaceholder"); }
     if (!state.selectedQuranApi) { $("quranText").textContent = t("quranPlaceholder"); }
 
@@ -5660,7 +5829,11 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
         state.lang = nextLang;
         state.contentLang = nextLang;
         Persistence.savePrefs();
-        applyLanguageUI(true);
+        applyLanguageUI(false);
+        if (state.hadithOriginalText) translateReligiousQuote("hadith", nextLang);
+        else loadRandomHadith();
+        if (state.quranOriginalText) translateReligiousQuote("quran", nextLang);
+        else loadRandomQuran();
         [state.countries, state.states, state.districts].forEach(records => {
           if (Array.isArray(records) && records.length) localizeLocationRecords(records).then(() => {
             if (records === state.countries) renderCountrySelect();
@@ -5810,6 +5983,18 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
 
     $("refreshHadithBtn").addEventListener("click", () => loadRandomHadith());
     $("refreshQuranBtn").addEventListener("click", () => loadRandomQuran());
+    $("hadithTranslateBtn").addEventListener("click", () =>
+      translateReligiousQuote("hadith", $("hadithTranslateLanguage").value)
+    );
+    $("quranTranslateBtn").addEventListener("click", () =>
+      translateReligiousQuote("quran", $("quranTranslateLanguage").value)
+    );
+    $("hadithTranslateLanguage").addEventListener("change", event =>
+      translateReligiousQuote("hadith", event.target.value)
+    );
+    $("quranTranslateLanguage").addEventListener("change", event =>
+      translateReligiousQuote("quran", event.target.value)
+    );
     bindCopyButton("copyApiUrl", "infoApiUrl");
     bindCopyButton("copyHadithUrl", "hadithApiUrl");
 
@@ -5946,6 +6131,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     state.selectedHadithApi = "random";
     state.selectedQuranApi = "random";
     updateReligiousLanguageUI();
+    updateReligiousTranslationUI();
     loadRandomHadith();
     loadRandomQuran();
     tick();
