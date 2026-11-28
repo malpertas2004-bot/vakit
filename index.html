@@ -1735,6 +1735,11 @@ const DIYANET_ALL_LOCATIONS = [];
     }
     return "";
   }
+  function getImsakiyemEnglishObjectLabel(value) {
+    return value && typeof value === "object"
+      ? getImsakiyemExplicitEnglishLabel(value)
+      : "";
+  }
   function getImsakiyemTurkishLabel(value, depth = 0) {
     if (value === undefined || value === null || depth > 4) return "";
     if (typeof value === "string" || typeof value === "number") return String(value).trim();
@@ -1787,10 +1792,10 @@ const DIYANET_ALL_LOCATIONS = [];
     };
     const rawTr = kindKeys[kind].map(key => readTurkishField(item?.[key])).find(Boolean) || "";
     const sourceEn = englishKeys.map(key => getImsakiyemExplicitEnglishLabel(item?.[key])).find(Boolean) ||
-      getImsakiyemExplicitEnglishLabel(item?.name) ||
-      getImsakiyemExplicitEnglishLabel(item?.display_name) ||
-      getImsakiyemExplicitEnglishLabel(item?.district) ||
-      getImsakiyemExplicitEnglishLabel(item?.city) ||
+      getImsakiyemEnglishObjectLabel(item?.name) ||
+      getImsakiyemEnglishObjectLabel(item?.display_name) ||
+      getImsakiyemEnglishObjectLabel(item?.district) ||
+      getImsakiyemEnglishObjectLabel(item?.city) ||
       getImsakiyemExplicitEnglishLabel(item?.translations) ||
       getImsakiyemExplicitEnglishLabel(item?.names) || "";
     const displayTr = rawTr || (kind === "country" ? sourceEn : "");
@@ -3149,7 +3154,7 @@ const DIYANET_ALL_LOCATIONS = [];
       const en = [
         nestedState, relationObject, raw?.state, raw?.province, raw?.state_info, raw?.stateInfo,
         raw?.state_name_en, raw?.stateNameEn, raw?.province_name_en, raw?.provinceNameEn,
-        raw?.name_en, raw?.nameEn, raw?.english_name, raw?.englishName, regionValue
+        raw?.name_en, raw?.nameEn, raw?.english_name, raw?.englishName, getImsakiyemEnglishObjectLabel(regionValue)
       ].map(value => getImsakiyemExplicitEnglishLabel(value)).find(Boolean) || "";
       const displayTr = tr || getImsakiyemTurkishLabel(regionValue);
       const displayEn = en;
@@ -3191,7 +3196,7 @@ const DIYANET_ALL_LOCATIONS = [];
         district?.state_name, district?.stateName, regionValue]
         .map(value => getImsakiyemTurkishLabel(value)).find(Boolean) || "";
       const stateEn = [stateObject, district?.state_name_en, district?.stateNameEn,
-        district?.province_name_en, district?.provinceNameEn, regionValue]
+        district?.province_name_en, district?.provinceNameEn, getImsakiyemEnglishObjectLabel(regionValue)]
         .map(value => getImsakiyemExplicitEnglishLabel(value)).find(Boolean) || "";
       const regionTr = getImsakiyemTurkishLabel(regionValue) || stateTr;
       const countryId = getImsakiyemParentId(district, "country");
