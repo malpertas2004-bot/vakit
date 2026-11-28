@@ -2063,10 +2063,10 @@ const DIYANET_ALL_LOCATIONS = [];
           : (obj.nameEn || obj.nameNl || obj.nameTr || obj.apiName || obj.name);
         return String(preferredCountryName || "");
       }
-      const preferred = state.lang === "tr"
-        ? (obj.nameTr || obj.apiName || obj.name || obj.nameEn || obj.nameNl)
-        : (obj.nameEn || obj.apiName || obj.name || obj.nameTr || obj.nameNl);
-      return String(preferred || "");
+      // Keep all state/region and city/district names Turkish
+      // regardless of the selected interface language.
+      const turkishLocationName = obj.nameTr || obj.apiName || obj.name || "";
+      return String(turkishLocationName || "");
     }
     return String(obj.apiName || obj.name || obj.nameTr || obj.nameEn || obj.nameNl || "");
   }
