@@ -2009,6 +2009,25 @@ const DIYANET_ALL_LOCATIONS = [];
     return String(value ?? "").trim();
   }
 
+  function getImsakiyemParentId(item, kind) {
+    const direct = kind === "country"
+      ? item?.country_id ?? item?.countryId
+      : item?.state_id ?? item?.stateId;
+    if (direct !== undefined && direct !== null && String(direct).trim() !== "") {
+      return getImsakiyemApiRelationId(direct);
+    }
+
+    const nested = item?.[kind];
+    if (nested && typeof nested === "object") return getImsakiyemApiRelationId(nested);
+    if (typeof nested === "number" ||
+        (typeof nested === "string" && (/^\d+$/.test(nested.trim()) || /^[a-f0-9]{24}$/i.test(nested.trim())))) {
+      return String(nested).trim();
+    }
+    // A textual country/state label is not an ID; the endpoint's countryId
+    // or stateId query already scoped the response, so don't reject that row.
+    return "";
+  }
+
   function getImsakiyemNestedRows(payload, keys) {
     const data = getImsakiyemApiData(payload);
     const sources = [data, data?.country, data?.state, data?.result, data?.details];
@@ -2025,9 +2044,7 @@ const DIYANET_ALL_LOCATIONS = [];
     const byId = new Map();
     const byName = new Map();
     for (const item of Array.isArray(rows) ? rows : []) {
-      const parentCountryId = getImsakiyemApiRelationId(
-        item?.country_id ?? item?.countryId ?? item?.country
-      );
+      const parentCountryId = getImsakiyemParentId(item, "country");
       if (parentCountryId && parentCountryId !== String(countryId)) continue;
 
       const normalized = normalizeImsakiyemLocation(item, countryId, "state");
@@ -2171,9 +2188,7 @@ const DIYANET_ALL_LOCATIONS = [];
 
       const byId = new Map();
       for (const item of rows) {
-        const parentStateId = getImsakiyemApiRelationId(
-          item?.state_id ?? item?.stateId ?? item?.state
-        );
+        const parentStateId = getImsakiyemParentId(item, "state");
         if (parentStateId && parentStateId !== stateId) continue;
 
         const normalized = normalizeImsakiyemLocation(item, countryId, "district");
