@@ -1825,10 +1825,44 @@ const DIYANET_ALL_LOCATIONS = [];
       sourceIds: { imsakiyem: id }, locationKind: kind, catalogSource: "imsakiyem", displayNames: {}
     };
   }
-  async function localizeLocationRecords(records) {
-    // Country, state/province and city labels are API data, not translatable UI text.
-    // Keep this compatibility function as a no-op for existing callers.
-    return Array.isArray(records) ? records : [];
+  const GOOGLE_LOCATION_TRANSLATION_CACHE = new Map();
+
+  async function localizeLocationRecords(records, targetLang = state.lang) {
+    const list = Array.isArray(records) ? records : [];
+    const target = String(targetLang || state.lang || "tr").toLowerCase();
+    if (target === "tr" || !["en", "nl"].includes(target) || !list.length) return list;
+
+    const candidates = list.filter(item =>
+      item && (item.catalogSource === "imsakiyem" ||
+        Object.prototype.hasOwnProperty.call(item.sourceIds || {}, "imsakiyem"))
+    );
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < candidates.length) {
+        const item = candidates[cursor++];
+        const source = fixTurkishText(item.nameTr || item.apiName || item.name || item.nameEn || "");
+        if (!source) continue;
+        if (item.displayNames?.[target] && item.displayNames[target] !== source) continue;
+        const cacheKey = target + "|" + source;
+        let pending = GOOGLE_LOCATION_TRANSLATION_CACHE.get(cacheKey);
+        try {
+          if (!pending) {
+            pending = translateReligiousTextWithGoogle(source, "auto", target);
+            GOOGLE_LOCATION_TRANSLATION_CACHE.set(cacheKey, pending);
+          }
+          const translated = await pending;
+          if (state.lang !== target || !translated) continue;
+          item.displayNames = { ...(item.displayNames || {}), [target]: translated };
+        } catch (_) {
+          if (GOOGLE_LOCATION_TRANSLATION_CACHE.get(cacheKey) === pending) {
+            GOOGLE_LOCATION_TRANSLATION_CACHE.delete(cacheKey);
+          }
+          // Keep the API's Turkish name visible if translation is temporarily unavailable.
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, candidates.length) }, () => worker()));
+    return list;
   }
 
   /* O(1) Local Index for Instant Diyanet District ID Lookup */
@@ -2068,33 +2102,11 @@ const DIYANET_ALL_LOCATIONS = [];
     const isImsakiyem = obj.catalogSource === "imsakiyem" ||
       Object.prototype.hasOwnProperty.call(obj.sourceIds || {}, "imsakiyem");
     if (isImsakiyem) {
-      // Use the API's name/name_en fields for country labels; do not
-      // machine-translate geographic names or alter state/city hierarchy.
-      if (obj.locationKind === "country") {
-        if (state.lang !== "tr") {
-          const iso2 = String(obj.iso2 || countryIso2FromName(
-            obj.nameEn || obj.nameTr || obj.apiName || obj.name || ""
-          )).toUpperCase();
-          if (/^[A-Z]{2}$/.test(iso2)) {
-            try {
-              const englishCountryName = new Intl.DisplayNames(["en"], { type: "region" }).of(iso2);
-              if (englishCountryName && englishCountryName.toUpperCase() !== iso2) {
-                return englishCountryName;
-              }
-            } catch (_) {}
-          }
-        }
-        const preferredCountryName = state.lang === "tr"
-          ? (obj.nameTr || obj.apiName || obj.name || obj.nameEn || obj.nameNl)
-          : (obj.nameEn || obj.nameNl || obj.nameTr || obj.apiName || obj.name);
-        return String(preferredCountryName || "");
-      }
-      // Turkish UI uses Turkish labels; English and Dutch UI use English
-      // API labels for state/region and city/district records.
-      const preferredLocationName = state.lang === "tr"
-        ? (obj.nameTr || obj.apiName || obj.name || "")
-        : (obj.nameEn || "");
-      return String(preferredLocationName || "");
+      // The API's Turkish label is the source. English and Dutch labels are
+      // generated with the same Google Translate flow used for Hadith/Quran.
+      const sourceName = obj.nameTr || obj.apiName || obj.name || obj.nameEn || obj.nameNl || "";
+      if (state.lang === "tr") return String(sourceName || "");
+      return String(obj.displayNames?.[state.lang] || sourceName || "");
     }
     return String(obj.apiName || obj.name || obj.nameTr || obj.nameEn || obj.nameNl || "");
   }
@@ -3345,6 +3357,9 @@ const DIYANET_ALL_LOCATIONS = [];
 
     sel.disabled = false;
     renderCountrySelect();
+    localizeLocationRecords(state.countries).then(() => {
+      if (state.lang !== "tr" && state.countries.length) renderCountrySelect();
+    });
     return state.countries;
   }
 
@@ -3380,7 +3395,7 @@ const DIYANET_ALL_LOCATIONS = [];
       if (isStale()) return [];
       detailError = error;
     }
-    const needsEnrichment = !states.length || states.some(item => !item.stateId || !item.nameEn);
+    const needsEnrichment = !states.length || states.some(item => !item.stateId);
     let countryDistricts = IMSAKIYEM_COUNTRY_DISTRICT_CACHE.get(countryId) || [];
     if (needsEnrichment) {
       try {
@@ -3427,6 +3442,9 @@ const DIYANET_ALL_LOCATIONS = [];
         canonicalLocationNameKey(item.nameEn) === canonicalLocationNameKey(preselectStateId)) || null;
     }
     renderStateSelect();
+    localizeLocationRecords(state.states).then(() => {
+      if (!isStale() && state.lang !== "tr") renderStateSelect();
+    });
     if (!state.states.length) {
       $("status").textContent = "İmsakiyem bu ülke için V2 API üzerinden bölge kaydı döndürmedi." +
         (detailError ? " (" + String(detailError.message || detailError) + ")" : "");
@@ -3563,6 +3581,12 @@ const DIYANET_ALL_LOCATIONS = [];
     }
 
     renderDistrictSelect();
+    localizeLocationRecords(state.districts).then(() => {
+      if (!isStale() && state.lang !== "tr") {
+        renderDistrictSelect();
+        updateCityHeaderAndFooter();
+      }
+    });
     if (!state.districts.length) {
       $("status").textContent = "İmsakiyem seçilen bölge için ilçe kaydı döndürmedi." +
         (loadError ? " (" + String(loadError.message || loadError) + ")" : "");
@@ -3573,21 +3597,16 @@ const DIYANET_ALL_LOCATIONS = [];
   function renderStateSelect() {
     const sel = $("stateSelect");
     const curId = state.selectedState?.id || "";
-    const languageRecords = state.lang === "tr" ? state.states : state.states.filter(item => String(item.nameEn || "").trim());
+    const languageRecords = state.states;
     sel.disabled = languageRecords.length === 0;
     const sorted = [...languageRecords].sort((a, b) =>
       getLocalizedLocationName(a, "state").localeCompare(getLocalizedLocationName(b, "state"), I18N[state.lang].locale, { sensitivity: "base" })
     );
-    const missingEnglish = state.lang !== "tr" && state.states.length > languageRecords.length;
-    const unavailableLabel = state.lang === "nl" ? "Sommige regio's ontbreken omdat de API geen Engelse naam heeft." : "Some regions are hidden because the API has no English name for them.";
-    const placeholder = `<option value="" disabled selected>${escapeHtml(missingEnglish && !sorted.length ? unavailableLabel : t("selectStateOption"))}</option>`;
+    const placeholder = `<option value="" disabled selected>${escapeHtml(t("selectStateOption"))}</option>`;
     sel.innerHTML = placeholder + sorted.map(item =>
       `<option value="${escapeHtml(item.id)}" ${item.id === curId ? "selected" : ""}>${escapeHtml(getLocalizedLocationName(item, "state"))}</option>`
     ).join("");
     sel.classList.toggle("prompt-select", !curId);
-    if (missingEnglish) {
-      $("status").textContent = unavailableLabel;
-    }
     if (state.districts.length === 0 && state.states.length > 0) {
       $("cityCountBadge").textContent = t("statesCount", { n: languageRecords.length });
     }
@@ -3596,19 +3615,16 @@ const DIYANET_ALL_LOCATIONS = [];
   function renderDistrictSelect() {
     const sel = $("districtSelect");
     const curId = state.selectedDistrict?.id || "";
-    const languageRecords = state.lang === "tr" ? state.districts : state.districts.filter(item => String(item.nameEn || "").trim());
+    const languageRecords = state.districts;
     sel.disabled = languageRecords.length === 0;
     const sorted = [...languageRecords].sort((a, b) =>
       getLocalizedLocationName(a, "district").localeCompare(getLocalizedLocationName(b, "district"), I18N[state.lang].locale, { sensitivity: "base" })
     );
-    const missingEnglish = state.lang !== "tr" && state.districts.length > languageRecords.length;
-    const unavailableLabel = state.lang === "nl" ? "Sommige plaatsen zijn verborgen omdat de API geen Engelse naam heeft." : "Some cities are hidden because the API has no English name for them.";
-    const placeholder = `<option value="" disabled selected>${escapeHtml(missingEnglish && !sorted.length ? unavailableLabel : t("selectDistrictOption"))}</option>`;
+    const placeholder = `<option value="" disabled selected>${escapeHtml(t("selectDistrictOption"))}</option>`;
     sel.innerHTML = placeholder + sorted.map(item =>
       `<option value="${escapeHtml(item.id)}" ${item.id === curId ? "selected" : ""}>${escapeHtml(getLocalizedLocationName(item, "district"))}</option>`
     ).join("");
     sel.classList.toggle("prompt-select", !curId);
-    if (missingEnglish) $("status").textContent = unavailableLabel;
     $("cityCountBadge").textContent = languageRecords.length > 0
       ? t("districtsCount", { n: languageRecords.length })
       : (state.states.length > 0 ? t("statesCount", { n: state.states.length }) : "Diyanet");
@@ -6003,12 +6019,13 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
         else loadRandomHadith();
         if (state.quranOriginalText) translateReligiousQuote("quran", nextLang);
         else loadRandomQuran();
-        [state.countries, state.states, state.districts].forEach(records => {
-          if (Array.isArray(records) && records.length) localizeLocationRecords(records).then(() => {
-            if (records === state.countries) renderCountrySelect();
-            else if (records === state.states) renderStateSelect();
-            else if (records === state.districts) renderDistrictSelect();
-          });
+        const locationRecords = [...new Set([...state.countries, ...state.states, ...state.districts])];
+        localizeLocationRecords(locationRecords, nextLang).then(() => {
+          if (state.lang !== nextLang) return;
+          renderCountrySelect();
+          renderStateSelect();
+          renderDistrictSelect();
+          updateCityHeaderAndFooter();
         });
       });
     });
