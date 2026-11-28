@@ -1636,9 +1636,9 @@ const DIYANET_ALL_LOCATIONS = [];
     ).trim();
 
     const kindKeys = {
-      country: ["country_name", "countryName", "UlkeAdi", "name", "name_tr", "nameTr", "label", "title", "value"],
-      state: ["state_name", "stateName", "province_name", "provinceName", "city_name", "cityName", "SehirAdi", "name", "name_tr", "nameTr", "label", "title", "value"],
-      district: ["district_name", "districtName", "city_name", "cityName", "IlceAdi", "name", "name_tr", "nameTr", "label", "title", "value"]
+      country: ["country_name", "countryName", "country", "UlkeAdi", "name", "name_tr", "nameTr", "label", "title", "value"],
+      state: ["state_name", "stateName", "state", "province_name", "provinceName", "province", "city_name", "cityName", "SehirAdi", "name", "name_tr", "nameTr", "label", "title", "value"],
+      district: ["district_name", "districtName", "district", "city_name", "cityName", "IlceAdi", "name", "name_tr", "nameTr", "label", "title", "value"]
     };
     const englishKeys = [
       kind + "_name_en", kind + "NameEn", kind + "_en", kind + "En",
@@ -2555,18 +2555,35 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
       data.records,
       data.list
     ];
+    const dateFields = [
+      "date", "prayer_date", "prayerDate", "date_iso", "dateIso",
+      "gregorian_date", "gregorianDate", "tarih", "miladi_tarih"
+    ];
+    const prayerKeys = new Set([
+      "imsak", "imsakvakti", "fajr", "fajrtime",
+      "gunes", "gunesvakti", "sunrise", "sunrisetime",
+      "ogle", "oglevakti", "dhuhr", "dhuhrtime",
+      "ikindi", "ikindivakti", "asr", "asrtime",
+      "aksam", "aksamvakti", "maghrib", "maghribtime",
+      "yatsi", "yatsivakti", "isha", "ishatime"
+    ].map(value => asciiFoldKey(value)));
+
     for (const candidate of candidates) {
       if (!Array.isArray(candidate)) continue;
-      const dateFields = [
-        "date", "prayer_date", "prayerDate", "date_iso", "dateIso",
-        "gregorian_date", "gregorianDate", "tarih", "miladi_tarih"
-      ];
       const dated = candidate.find(item => {
         if (!item || typeof item !== "object") return false;
         const value = dateFields.map(key => item[key]).find(Boolean);
         return value && String(value).slice(0, 10) === isoDate;
       });
       if (dated) return dated;
+
+      const prayerEntryList = candidate.some(item => {
+        if (!item || typeof item !== "object") return false;
+        const key = item.key ?? item.name ?? item.prayer ?? item.prayer_name ??
+          item.vakit ?? item.type ?? item.slug ?? item.code ?? "";
+        return prayerKeys.has(asciiFoldKey(key));
+      });
+      if (prayerEntryList) return data;
 
       const hasDate = candidate.some(item =>
         item && typeof item === "object" &&
