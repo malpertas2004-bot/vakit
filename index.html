@@ -1690,9 +1690,9 @@ const DIYANET_ALL_LOCATIONS = [];
     const id = String(idValue ?? "").trim();
 
     const kindKeys = {
-      country: ["country_name", "countryName", "country", "UlkeAdi", "name", "name_tr", "nameTr", "label", "title", "value"],
-      state: ["admin_region", "adminRegion", "region", "state_name", "stateName", "province_name", "provinceName", "name", "name_tr", "nameTr", "label", "title", "value"],
-      district: ["display_name", "displayName", "district_name", "districtName", "district", "city_name", "cityName", "IlceAdi", "name", "name_tr", "nameTr", "label", "title", "value"]
+      country: ["name_tr", "nameTr", "name", "country_name", "countryName", "country", "UlkeAdi", "label", "title", "value"],
+      state: ["name_tr", "nameTr", "name", "state_name", "stateName", "province_name", "provinceName", "admin_region", "adminRegion", "region", "label", "title", "value"],
+      district: ["name_tr", "nameTr", "name", "district_name", "districtName", "district", "city_name", "cityName", "IlceAdi", "display_name", "displayName", "label", "title", "value"]
     };
     const englishKeys = [
       kind + "_name_en", kind + "NameEn", kind + "_en", kind + "En",
@@ -1725,7 +1725,9 @@ const DIYANET_ALL_LOCATIONS = [];
 
     const sourceKeys = kindKeys[kind] || kindKeys.district;
     const rawTr = firstLabel(sourceKeys, "tr") || firstLabel(englishKeys, "tr");
-    const rawEn = firstLabel(englishKeys, "en") || firstLabel(sourceKeys, "en") || rawTr;
+    // Never manufacture an English label from the Turkish "name" field.
+    // English/Dutch selectors intentionally use the API's explicit name_en.
+    const rawEn = firstLabel(englishKeys, "en");
     const displayTr = rawTr || rawEn;
     const displayEn = rawEn || rawTr;
     if (!id || (!displayTr && !displayEn) ||
@@ -1756,8 +1758,8 @@ const DIYANET_ALL_LOCATIONS = [];
       ...(stateRelationId ? { stateId: stateRelationId } : {}),
       apiName: displayTr,
       nameTr: displayTr,
-      nameEn: displayEn,
-      nameNl: displayEn,
+      nameEn: rawEn,
+      nameNl: rawEn,
       nameAliases: [...new Set([displayTr, displayEn, ...collectApiLocationNameAliases(item)].filter(Boolean))],
       sourceNameLang: rawEn ? (rawTr ? "tr/en" : "en") : "tr",
       adminRegion,
@@ -3061,10 +3063,15 @@ const DIYANET_ALL_LOCATIONS = [];
 
     function makeImsakiyemStateOptions(rawRegions, countryId) {
     const byName = new Map();
-    const readLabel = (record, keys) => {
-      if (!record || typeof record !== "object") return "";
+    const readLabel = (value, language) => {
+      if (value === undefined || value === null) return "";
+      if (typeof value === "string" || typeof value === "number") return String(value).trim();
+      if (typeof value !== "object" || Array.isArray(value)) return "";
+      const keys = language === "en"
+        ? ["name_en", "nameEn", "en", "english", "english_name", "englishName", "label_en", "labelEn", "title_en", "titleEn", "name", "label", "value"]
+        : ["name_tr", "nameTr", "tr", "turkish", "name", "label", "value"];
       for (const key of keys) {
-        const label = getImsakiyemApiLabel(record[key]);
+        const label = readLabel(value[key], language);
         if (label) return label;
       }
       return "";
@@ -3072,14 +3079,15 @@ const DIYANET_ALL_LOCATIONS = [];
 
     for (const raw of Array.isArray(rawRegions) ? rawRegions : []) {
       const tr = raw && typeof raw === "object"
-        ? (readLabel(raw, ["name_tr", "nameTr", "name", "turkish_name", "admin_region", "adminRegion", "region", "label", "title", "value"]) ||
-           getImsakiyemApiLabel(raw))
-        : getImsakiyemApiLabel(raw);
+        ? (readLabel(raw.name_tr ?? raw.nameTr ?? raw.name ?? raw.admin_region ?? raw.adminRegion ?? raw.region, "tr") ||
+           readLabel(raw, "tr"))
+        : readLabel(raw, "tr");
       const en = raw && typeof raw === "object"
-        ? (readLabel(raw, ["name_en", "nameEn", "english_name", "englishName", "label_en", "labelEn", "title_en", "titleEn"]) ||
-           getImsakiyemApiLabel(raw.admin_region_en ?? raw.adminRegionEn ?? raw.region_en) ||
-           getImsakiyemApiLabel(raw))
-        : getImsakiyemApiLabel(raw);
+        ? (readLabel(raw.name_en ?? raw.nameEn ?? raw.english_name ?? raw.englishName ??
+            raw.label_en ?? raw.labelEn ?? raw.admin_region_en ?? raw.adminRegionEn ?? raw.region_en, "en") ||
+           readLabel(raw.admin_region ?? raw.adminRegion ?? raw.region, "en"))
+        : "";
+
       const label = en || tr;
       const key = canonicalLocationNameKey(label || tr);
       if (!key || isNonAdministrativeLocationName(label || tr, label || tr) || byName.has(key)) continue;
@@ -3098,8 +3106,8 @@ const DIYANET_ALL_LOCATIONS = [];
         ...(explicitId ? { stateId: explicitId, sourceIds: { imsakiyem: explicitId } } : { sourceIds: {} }),
         apiName: tr || label,
         nameTr: tr || label,
-        nameEn: en || label,
-        nameNl: en || label,
+        nameEn: en,
+        nameNl: en,
         nameAliases: [...new Set([tr, en, label].filter(Boolean))],
         adminRegion,
         isAllRegions: false,
@@ -3111,6 +3119,7 @@ const DIYANET_ALL_LOCATIONS = [];
     return [...byName.values()];
   }
 
+  
   function makeImsakiyemAllRegionsOption(countryId) {
     const tr = "Tüm bölgeler";
     const en = "All regions";
@@ -3334,7 +3343,7 @@ const DIYANET_ALL_LOCATIONS = [];
           derived.push({
             ...(stateId ? { _id: stateId, state_id: stateId } : {}),
             name: regionTr || regionEn,
-            name_en: regionEn || regionTr,
+            name_en: regionEn,
             admin_region: regionRaw
           });
         }
