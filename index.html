@@ -1811,7 +1811,7 @@ const DIYANET_ALL_LOCATIONS = [];
     const countryIso = /^[A-Z]{2}$/.test(isoRaw) ? isoRaw :
       (kind === "country" ? (countryIso2FromName(displayEn) || countryIso2FromName(displayTr) || "") : "");
     const countryRelationId = getImsakiyemApiRelationId(item?.countryId ?? item?.country_id);
-    const stateRelationId = getImsakiyemApiRelationId(item?.stateId ?? item?.state_id);
+    const stateRelationId = getImsakiyemApiRelationId(item?.stateId ?? item?.state_id ?? item?.provinceId ?? item?.province_id);
     const adminRegion = readTurkishField(item?.admin_region_tr ?? item?.adminRegionTr ?? item?.admin_region ?? item?.adminRegion ?? item?.region ?? item?.state_name ?? item?.stateName ?? item?.province_name ?? item?.provinceName);
     return {
       id, countryId: String(countryId || countryRelationId || ""),
@@ -3086,7 +3086,7 @@ const DIYANET_ALL_LOCATIONS = [];
     if (value && typeof value === "object") {
       value = value._id ?? value.id ?? value.$oid ??
         value.country_id ?? value.countryId ?? value.state_id ?? value.stateId ??
-        value.district_id ?? value.districtId ?? "";
+        value.province_id ?? value.provinceId ?? value.district_id ?? value.districtId ?? "";
     }
     return String(value ?? "").trim();
   }
@@ -3094,11 +3094,13 @@ const DIYANET_ALL_LOCATIONS = [];
   function getImsakiyemParentId(item, kind) {
     const direct = kind === "country"
       ? item?.country_id ?? item?.countryId
-      : item?.state_id ?? item?.stateId;
+      : item?.state_id ?? item?.stateId ?? item?.province_id ?? item?.provinceId;
     if (direct !== undefined && direct !== null && String(direct).trim() !== "") {
       return getImsakiyemApiRelationId(direct);
     }
-    const nested = item?.[kind];
+    const nested = kind === "state"
+      ? (item?.state ?? item?.province)
+      : item?.[kind];
     if (nested && typeof nested === "object") return getImsakiyemApiRelationId(nested);
     if (typeof nested === "number" ||
         (typeof nested === "string" && (/^\d+$/.test(nested.trim()) || /^[a-f0-9]{24}$/i.test(nested.trim())))) {
@@ -3529,11 +3531,14 @@ const DIYANET_ALL_LOCATIONS = [];
     const byId = new Map();
     for (const item of rows) {
       const parentCountryId = getImsakiyemParentId(item, "country");
-      if (parentCountryId !== countryId) continue;
+      // V2 query parameters already scope this request to the selected country/state.
+      // Validate parent IDs when the response includes them, but do not discard
+      // otherwise-valid rows just because the API omits a relation field.
+      if (parentCountryId && parentCountryId !== countryId) continue;
       if (stateId) {
         const parentStateId = getImsakiyemParentId(item, "state");
-        if (parentStateId !== stateId) continue;
-      } else if (!isAllRegions) {
+        if (parentStateId && parentStateId !== stateId) continue;
+      } else if (!isAllRegions && !regionName) {
         continue;
       }
       const normalized = normalizeImsakiyemLocation(item, countryId, "district");
@@ -3560,7 +3565,7 @@ const DIYANET_ALL_LOCATIONS = [];
       }
       const localMatches = allCountryRows.filter(item =>
         getImsakiyemParentId(item, "country") === countryId &&
-        (isAllRegions || getImsakiyemParentId(item, "state") === stateId)
+        (isAllRegions || !stateId || getImsakiyemParentId(item, "state") === stateId)
       );
       parsed = [];
       for (const item of localMatches) {
