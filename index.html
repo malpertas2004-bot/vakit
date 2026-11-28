@@ -3175,9 +3175,50 @@ const DIYANET_ALL_LOCATIONS = [];
       }
     } catch (error) {
       if (isStale()) return [];
-      $("status").textContent = "İmsakiyem v2 eyalet/bölge listesi alınamadı: " +
-        String(error?.message || error);
-      state.states = [];
+
+      // Recover from the V2 country-scoped district list if the country detail
+      // endpoint fails or supplies an unexpected admin_regions shape.
+      try {
+        const districts = await fetchImsakiyemV2Districts({ countryId });
+        if (isStale()) return [];
+
+        state._imsakiyemCountryDistrictCache = districts;
+        state._imsakiyemCountryDistrictCacheCountryId = countryId;
+
+        const grouped = new Map();
+        for (const district of districts) {
+          const regionName = getImsakiyemDistrictRegion(district);
+          const districtName = getImsakiyemDistrictName(district);
+          if (!regionName) continue;
+          if (districtName &&
+              canonicalLocationNameKey(regionName) === canonicalLocationNameKey(districtName)) continue;
+          const key = canonicalLocationNameKey(regionName);
+          if (key && !grouped.has(key)) {
+            grouped.set(key, {
+              name: regionName,
+              name_en: district?.admin_region_en || district?.adminRegionEn || regionName
+            });
+          }
+        }
+
+        const recovered = [...grouped.values()]
+          .map(region => normalizeImsakiyemAdminRegion(region, countryId))
+          .filter(Boolean);
+        const uniqueRecovered = new Map();
+        for (const region of recovered) {
+          const key = canonicalLocationNameKey(region.adminRegion || region.apiName);
+          if (key && !uniqueRecovered.has(key)) uniqueRecovered.set(key, region);
+        }
+        state.states = [...uniqueRecovered.values()];
+        if (!state.states.length) {
+          state.states = [makeImsakiyemAllRegionsOption(countryId)];
+        }
+      } catch (fallbackError) {
+        if (isStale()) return [];
+        $("status").textContent = "İmsakiyem v2 bölge listesi ve ilçe yedeği alınamadı: " +
+          String(fallbackError?.message || error?.message || error);
+        state.states = [];
+      }
     }
 
     if (isStale()) return [];
@@ -3242,10 +3283,16 @@ const DIYANET_ALL_LOCATIONS = [];
           true
         );
       } else {
-        rows = await fetchImsakiyemV2Districts({
-          countryId,
-          region: regionName
-        });
+        const regionSourceId = String(
+          getLocationSourceId(stateObj, "imsakiyem") || ""
+        ).trim();
+        const districtFilters = { countryId };
+        if (regionSourceId && !regionSourceId.startsWith("imsakiyem-region:")) {
+          districtFilters.stateId = regionSourceId;
+        } else {
+          districtFilters.region = regionName;
+        }
+        rows = await fetchImsakiyemV2Districts(districtFilters);
         if (isStale()) return [];
 
         rows = filterImsakiyemV2DistrictRows(
