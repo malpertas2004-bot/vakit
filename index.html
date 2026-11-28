@@ -584,10 +584,8 @@ details.nav-item > summary:hover{background:#163b30}
   .quote-translation-status{min-height:16px;margin-top:5px;color:var(--muted);font-size:11px}
   @media(max-width:420px){.quote-translation-controls{gap:6px}.quote-translation-controls label{width:100%}.quote-translation-controls select{flex:1}}
 
-  /* Hide technical prayer API diagnostics and the separate language panel. */
+  /* Keep Hadith and Quran API details visible; hide only prayer diagnostics and unused language controls. */
   #apiInfoBox,
-  #hadithCard .api-info,
-  #quranCard .api-info,
   .content-lang-panel,
   #hadithLangBadge,
   #quranLangBadge { display: none !important; }
@@ -1253,16 +1251,16 @@ details.nav-item > summary:hover{background:#163b30}
       hadithFetchErr: "Canlı API bağlantı hatası ({msg}). Lütfen “Yeni Hadis” düğmesine basın.",
       lblHadithProvider: "Hadis kaynağı:",
       lblHadithStatus: "Durum & Gecikme:",
-      lblHadithRef: "Hadis Kayıt / Dil:",
+      lblHadithRef: "Hadis kaydı / kaynak dili:",
       lblHadithUpdated: "Son Güncelleme:",
       quranCardTitle: "Kur’an-ı Kerim",
       refreshQuranBtn: "Yeni Ayet",
       quranPlaceholder: "Rastgele bir Kur’an ayeti hazırlanıyor…",
       quranFetching: "API kaynağından rastgele Kur’an ayeti alınıyor…",
       quranFetchErr: "Açık Kur’an tercüme kaynağına bağlanılamadı ({msg}). Lütfen “Yeni Ayet” ile tekrar deneyin.",
-      lblQuranProvider: "Meal / tercüme kaynağı:",
+      lblQuranProvider: "Kur’an API kaynağı:",
       lblQuranStatus: "Durum & Gecikme:",
-      lblQuranRef: "Sure / Ayet / Dil:",
+      lblQuranRef: "Sure / Ayet / Kaynak dili:",
       lblQuranUpdated: "Son Güncelleme:",
       surahFormat: "{surah} Suresi, {no}",
       resourcesCardTitle: "Kaynaklar",
@@ -1404,16 +1402,16 @@ details.nav-item > summary:hover{background:#163b30}
       hadithFetchErr: "Live API connection error ({msg}). Please click “New Hadith” again.",
       lblHadithProvider: "Hadith source:",
       lblHadithStatus: "Status & Latency:",
-      lblHadithRef: "Hadith Record / Language:",
+      lblHadithRef: "Hadith record / source language:",
       lblHadithUpdated: "Last Updated:",
       quranCardTitle: "The Holy Quran",
       refreshQuranBtn: "New Verse",
       quranPlaceholder: "Preparing a random Quran verse…",
       quranFetching: "Fetching a random Quran verse from the API source…",
       quranFetchErr: "The open Quran translation source could not be reached ({msg}). Try “New Verse” again.",
-      lblQuranProvider: "Quran translation source:",
+      lblQuranProvider: "Quran API source:",
       lblQuranStatus: "Status & Latency:",
-      lblQuranRef: "Surah / Verse / Language:",
+      lblQuranRef: "Surah / Verse / Source language:",
       lblQuranUpdated: "Last Updated:",
       surahFormat: "Surah {surah}, {no}",
       resourcesCardTitle: "Resources",
@@ -1555,16 +1553,16 @@ details.nav-item > summary:hover{background:#163b30}
       hadithFetchErr: "Live API-verbindingsfout ({msg}). Klik opnieuw op “Nieuwe Hadith”.",
       lblHadithProvider: "Hadithbron:",
       lblHadithStatus: "Status & Latentie:",
-      lblHadithRef: "Hadith Record / Taal:",
+      lblHadithRef: "Hadithrecord / brontaal:",
       lblHadithUpdated: "Laatst bijgewerkt:",
       quranCardTitle: "De Heilige Koran",
       refreshQuranBtn: "Nieuwe Dua",
       quranPlaceholder: "Een willekeurig Koranvers wordt voorbereid…",
       quranFetching: "Een willekeurig Koranvers ophalen van de API-bron…",
       quranFetchErr: "De open Koranvertaling kon niet worden bereikt ({msg}). Probeer opnieuw met “Nieuw vers”.",
-      lblQuranProvider: "Bron van Koranvertaling:",
+      lblQuranProvider: "Koran-API-bron:",
       lblQuranStatus: "Status & Latentie:",
-      lblQuranRef: "Soera / Vers / Taal:",
+      lblQuranRef: "Soera / Vers / Brontaal:",
       lblQuranUpdated: "Laatst bijgewerkt:",
       surahFormat: "Soera {surah}, {no}",
       resourcesCardTitle: "Bronnen",
@@ -1702,23 +1700,32 @@ const DIYANET_ALL_LOCATIONS = [];
       "english_name", "englishName", "label_en", "labelEn",
       "title_en", "titleEn", "NameEn", "EnglishName"
     ];
-    const getFieldLabel = value => {
+    const getFieldLabel = (value, language = "tr") => {
       if (value === undefined || value === null) return "";
       if (typeof value === "string" || typeof value === "number") return String(value).trim();
       if (typeof value !== "object") return "";
-      return String(value.name ?? value.name_tr ?? value.nameTr ?? value.name_en ??
-        value.nameEn ?? value.label ?? value.value ?? value.tr ?? value.en ?? "").trim();
+      const candidates = language === "en"
+        ? [value.name_en, value.nameEn, value.en, value.english, value.english_name,
+           value.label_en, value.labelEn, value.title_en, value.titleEn,
+           value.name, value.label, value.value, value.tr, value.turkish]
+        : [value.name_tr, value.nameTr, value.tr, value.turkish,
+           value.name, value.label, value.value, value.en, value.english];
+      const found = candidates.find(entry =>
+        (typeof entry === "string" || typeof entry === "number") && String(entry).trim()
+      );
+      return found == null ? "" : String(found).trim();
     };
-    const firstLabel = keys => {
+    const firstLabel = (keys, language = "tr") => {
       for (const key of keys) {
-        const label = getFieldLabel(item?.[key]);
+        const label = getFieldLabel(item?.[key], language);
         if (label) return label;
       }
       return "";
     };
 
-    const rawTr = firstLabel(kindKeys[kind] || kindKeys.district);
-    const rawEn = firstLabel(englishKeys) || rawTr;
+    const sourceKeys = kindKeys[kind] || kindKeys.district;
+    const rawTr = firstLabel(sourceKeys, "tr") || firstLabel(englishKeys, "tr");
+    const rawEn = firstLabel(englishKeys, "en") || firstLabel(sourceKeys, "en") || rawTr;
     const displayTr = rawTr || rawEn;
     const displayEn = rawEn || rawTr;
     if (!id || (!displayTr && !displayEn) ||
@@ -4452,8 +4459,8 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     if (box) { box.textContent = ""; box.style.display = "none"; }
   }
 
-  async function fetchCleanFromHadeethEnc(selLang, seedNo, signal) {
-    const hLang = selLang === "ar" ? "ar" : selLang === "tr" ? "tr" : selLang === "nl" ? "nl" : "en";
+  async function fetchCleanFromHadeethEnc(seedNo, signal) {
+    const hLang = "ar";
     let categories = [];
     try {
       const { data: categoryPayload } = await fetchApiPayloadWithTimeout(
@@ -4727,29 +4734,29 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     };
   }
 
-  async function fetchUmmahHadith(selLang, signal) {
+  async function fetchUmmahHadith(signal) {
     const collection = UMMAH_HADITH_COLLECTIONS[Math.floor(Math.random() * UMMAH_HADITH_COLLECTIONS.length)];
     const url = "https://ummahapi.com/api/hadith/random?collection=" + encodeURIComponent(collection);
     const response = await fetchApiPayloadWithTimeout(url,{signal,timeoutMs:8000});
     const record = response.data?.data || response.data;
-    const field = selLang === "en" && typeof record?.english === "string" ? "english" : "arabic";
-    const text = record?.[field];
-    if (typeof text !== "string" || !text.length) throw new Error("UmmahAPI returned no hadith text");
+    const fields = [["arabic","ar"],["text_ar","ar"],["text","auto"],["hadith","auto"],["english","en"],["text_en","en"]];
+    const selected = fields.find(([field]) => typeof record?.[field] === "string" && record[field].trim());
+    if (!selected) throw new Error("UmmahAPI returned no hadith text");
+    const [field, sourceLanguage] = selected;
+    const text = record[field];
     return {
-      text, raw: record, sourceLanguage: field === "english" ? "en" : "ar",
+      text, raw: record, sourceLanguage,
       source: record?.collection_name || "UmmahAPI",
       ref: record?.collection + " " + (record?.hadithnumber || ""),
       liveUrl: url, provider: "UmmahAPI Hadith"
     };
   }
 
-  async function fetchRandomHadithApi(selLang, signal) {
+  async function fetchRandomHadithApi(signal) {
     const url = "https://randomhadith.com/api";
     const response = await fetchApiPayloadWithTimeout(url,{signal,timeoutMs:8000});
     const record = response.data;
-    const choices = selLang === "en" ? [["text_en","en"],["text_ar","ar"]]
-      : selLang === "nl" ? [["text_ar","ar"],["text_en","en"]]
-      : [["text_ar","ar"],["text_en","en"]];
+    const choices = [["text_ar","ar"],["arabic","ar"],["text","auto"],["text_en","en"],["english","en"]];
     for (const [field,lang] of choices) {
       if (typeof record?.[field] === "string" && record[field].length>10) {
         return {
@@ -4763,7 +4770,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     throw new Error("Random Hadith returned no text");
   }
 
-  async function fetchSahihHadithApi(selLang, signal) {
+  async function fetchSahihHadithApi(signal) {
     const books = ["bukhari","muslim","abudawud","tirmidhi","nasai","ibnmajah"];
     const book = books[Math.floor(Math.random()*books.length)];
     const url = "https://sahih-al-bukhari.com/api/v1/random?book=" + book;
@@ -4852,13 +4859,13 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
         if (signal.aborted) return;
         try {
           if (provider === "ummah") {
-            result = await fetchUmmahHadith(state.lang, signal);
+            result = await fetchUmmahHadith(signal);
           } else if (provider === "random") {
-            result = await fetchRandomHadithApi(state.lang, signal);
+            result = await fetchRandomHadithApi(signal);
           } else if (provider === "sahih") {
-            result = await fetchSahihHadithApi(state.lang, signal);
+            result = await fetchSahihHadithApi(signal);
           } else if (provider === "hadeethenc") {
-            result = await fetchCleanFromHadeethEnc(state.lang, Math.floor(Math.random() * 2500) + 1, signal);
+            result = await fetchCleanFromHadeethEnc(Math.floor(Math.random() * 2500) + 1, signal);
           }
           if (typeof result?.text === "string" && result.text.trim()) break;
           result = null;
@@ -5093,51 +5100,32 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     return { text, url, raw: verseResponse.data, sourceLanguage: lang, source: edition.englishName || edition.name || edition.identifier, provider: "AlQuran Cloud API" };
   }
 
-  async function fetchUmmahApiQuran(ref, lang, signal) {
+  async function fetchUmmahApiQuran(ref, signal) {
     const url = "https://ummahapi.com/api/quran/random";
     const response = await fetchApiPayloadWithTimeout(url, { signal, timeoutMs: 8000 });
     const payload = response.data?.data || response.data;
     const verse = payload?.verse || payload;
     const translations = verse?.translations || {};
+    const originalCandidates = [["arabic","ar"],["text_uthmani","ar"],["arabic_text","ar"],["text","auto"],["verse","auto"]];
     let text = "";
-    let sourceLanguage = "ar";
-
-    if (lang === "ar") {
-      const arabicCandidate = verse?.arabic ?? verse?.text_uthmani ??
-        verse?.arabic_text ?? translations?.arabic ?? translations?.ar;
-      if (typeof arabicCandidate === "string" && arabicCandidate.trim().length > 5) {
-        text = arabicCandidate;
-      } else if (arabicCandidate && typeof arabicCandidate === "object") {
-        text = findRawApiText(arabicCandidate, ["text_uthmani", "arabic", "text", "content"])?.text || "";
+    let sourceLanguage = "auto";
+    for (const [key, language] of originalCandidates) {
+      const candidate = verse?.[key] ?? translations?.[key];
+      if (typeof candidate === "string" && candidate.trim().length > 5) {
+        text = candidate;
+        sourceLanguage = language;
+        break;
       }
-    } else {
-      const candidates = lang === "tr"
-        ? [["turkish", "tr"]]
-        : lang === "nl"
-          ? [["dutch", "nl"], ["english", "en"], ["sahih_international", "en"], ["pickthall", "en"]]
-          : [["sahih_international", "en"], ["english", "en"], ["pickthall", "en"], ["yusuf_ali", "en"]];
-      for (const [key, language] of candidates) {
-        const candidate = translations[key] ?? verse?.[key];
-        if (typeof candidate === "string" && candidate.trim().length > 5) {
-          text = candidate;
-          sourceLanguage = language;
-          break;
-        }
-        if (candidate && typeof candidate === "object") {
-          const found = findRawApiText(candidate, ["text", "translation", "content"]);
-          if (found?.text) {
-            text = found.text;
-            sourceLanguage = language;
-            break;
-          }
-        }
+      if (candidate && typeof candidate === "object") {
+        const found = findRawApiText(candidate, ["text_uthmani","arabic","text","content"]);
+        if (found?.text) { text = found.text; sourceLanguage = language; break; }
       }
     }
-    if (!text && typeof verse?.arabic === "string") {
-      text = verse.arabic;
+    if (!text && typeof translations?.arabic === "string" && translations.arabic.trim()) {
+      text = translations.arabic;
       sourceLanguage = "ar";
     }
-    if (!text) throw new Error("UmmahAPI did not return a readable Quran verse.");
+    if (!text) throw new Error("UmmahAPI did not return a source Quran verse.");
     const refKey = String(verse?.verse_key || verse?.reference || "");
     return {
       text, url, raw: verse, sourceLanguage, ref: refKey,
@@ -5207,12 +5195,11 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     };
   }
 
-  async function fetchQuranProject(ref, lang, signal) {
+  async function fetchQuranProject(ref, signal) {
     const url = "https://quranapi.pages.dev/api/" + ref.surah + "/" + ref.verse + ".json";
     const response = await fetchApiPayloadWithTimeout(url, { signal, timeoutMs: 8000 });
     const record = response.data?.data || response.data;
-    const candidates = lang === "en" ? [["english","en"],["arabic1","ar"]]
-      : [["arabic1","ar"],["arabic2","ar"]];
+    const candidates = [["arabic1","ar"],["arabic2","ar"],["english","en"]];
     for (const [field,sourceLanguage] of candidates) {
       if (typeof record?.[field] === "string" && record[field].length > 5) {
         return {
@@ -5225,17 +5212,17 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     throw new Error("The Quran Project returned no matching language field");
   }
 
-  async function fetchSurahPk(ref, lang, signal) {
+  async function fetchSurahPk(ref, signal) {
     const url = "https://www.surah.pk/api/v1/surahs/" + ref.surah + "/ayahs/" + ref.verse + ".json";
     const response = await fetchApiPayloadWithTimeout(url, { signal, timeoutMs: 8000 });
     const record = response.data?.data || response.data;
-    const field = lang === "en" ? "en" : "ar";
-    const text = typeof record?.[field] === "string" ? record[field]
-      : typeof record?.ar === "string" ? record.ar : "";
-    if (!text) throw new Error("Surah.pk returned no text for this language");
+    const field = typeof record?.ar === "string" && record.ar.trim() ? "ar"
+      : typeof record?.en === "string" && record.en.trim() ? "en" : "";
+    const text = field ? record[field] : "";
+    if (!text) throw new Error("Surah.pk returned no source text");
     return {
-      text, url, raw: record, sourceLanguage: field === "en" && record.en ? "en" : "ar",
-      source: field === "en" ? "Saheeh International" : "Arabic Uthmani",
+      text, url, raw: record, sourceLanguage: field,
+      source: field === "en" ? (record?.translator || "Saheeh International") : "Arabic Uthmani",
       provider: "Surah.pk Quran API"
     };
   }
@@ -5267,13 +5254,13 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     if (provider === "quranenc") return fetchQuranEnc(ref,lang,signal);
     if (provider === "quranpedia") return fetchQuranpedia(ref,lang,signal);
     if (provider === "alqurancloud") return fetchAlQuranCloud(ref,lang,signal);
-    if (provider === "ummahapi") return fetchUmmahApiQuran(ref,lang,signal);
+    if (provider === "ummahapi") return fetchUmmahApiQuran(ref,signal);
     if (provider === "zikr") return fetchZikrQuran(ref,lang,signal);
     if (provider === "imuslim") return fetchIMuslimQuran(ref,lang,signal);
     if (provider === "telawa") return fetchTelawaQuran(ref,signal);
     if (provider === "ayahquran") return fetchAyahQuran(ref,signal);
-    if (provider === "quranproject") return fetchQuranProject(ref,lang,signal);
-    if (provider === "surahpk") return fetchSurahPk(ref,lang,signal);
+    if (provider === "quranproject") return fetchQuranProject(ref,signal);
+    if (provider === "surahpk") return fetchSurahPk(ref,signal);
     if (provider === "quranonline") return fetchQuranOnline(ref,signal);
     throw new Error("Unknown Quran provider");
   }
@@ -5285,7 +5272,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     state.quranOriginalLang = "auto";
     state.nextQuranAt = Date.now() + QUOTE_ROTATE_MS;
     state.selectedQuranApi = "random";
-    const sourceLang = state.lang;
+    const sourceLang = "auto";
     const ref = pickRandomQuranReference();
     const started = performance.now();
     $("quranText").textContent = t("quranFetching");
@@ -5314,7 +5301,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
       if (signal.aborted) return;
 
       state.quranOriginalText = result.text;
-      state.quranOriginalLang = resolveApiOriginalLanguage(result, sourceLang);
+      state.quranOriginalLang = resolveApiOriginalLanguage(result, "auto");
       const displayedRef = result.ref || (ref.surah + ":" + ref.verse);
       $("quranText").textContent = result.text;
       applyApiOriginalTextLanguage($("quranText"), state.quranOriginalLang);
@@ -5650,7 +5637,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     if (status) status.textContent = t("translationInProgress");
     try {
       const sourceLang = String(state[config.sourceLangKey] || "auto").toLowerCase();
-      const translated = await translateReligiousTextWithGoogle(original, sourceLang, target, signal);
+      const translated = await translateReligiousTextWithGoogle(original, "auto", target, signal);
       if (signal.aborted || state[config.sourceKey] !== original) return;
       if (output) { output.textContent = translated; output.hidden = false; output.lang = target; }
       if (status) status.textContent = t("translationReady");
