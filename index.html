@@ -2045,6 +2045,19 @@ const DIYANET_ALL_LOCATIONS = [];
       // Use the API's name/name_en fields for country labels; do not
       // machine-translate geographic names or alter state/city hierarchy.
       if (obj.locationKind === "country") {
+        if (state.lang !== "tr") {
+          const iso2 = String(obj.iso2 || countryIso2FromName(
+            obj.nameEn || obj.nameTr || obj.apiName || obj.name || ""
+          )).toUpperCase();
+          if (/^[A-Z]{2}$/.test(iso2)) {
+            try {
+              const englishCountryName = new Intl.DisplayNames(["en"], { type: "region" }).of(iso2);
+              if (englishCountryName && englishCountryName.toUpperCase() !== iso2) {
+                return englishCountryName;
+              }
+            } catch (_) {}
+          }
+        }
         const preferredCountryName = state.lang === "tr"
           ? (obj.nameTr || obj.apiName || obj.name || obj.nameEn || obj.nameNl)
           : (obj.nameEn || obj.nameNl || obj.nameTr || obj.apiName || obj.name);
