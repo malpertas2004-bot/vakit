@@ -2916,8 +2916,14 @@ const DIYANET_ALL_LOCATIONS = [];
     if (!entries.length) return [];
     const keyLooksLikeId = key => /^[a-f0-9]{24}$/i.test(key) || /^\d+$/.test(key);
     const mapped = [];
+    const containerKeys = new Set([
+      "count", "total", "total_count", "district_count", "districts_count",
+      "meta", "version", "countries", "states", "districts", "cities",
+      "locations", "records", "docs", "results", "items", "list", "data",
+      "children", "towns", "suburbs", "municipalities", "pagination"
+    ]);
     for (const [key, entry] of entries) {
-      if (["count", "total", "total_count", "district_count", "districts_count", "meta", "version"].includes(key.toLowerCase())) continue;
+      if (containerKeys.has(key.toLowerCase())) continue;
       const entryIsObject = entry && typeof entry === "object" && !Array.isArray(entry);
       const entryLabel = entryIsObject ? getImsakiyemLabel(entry) : "";
       if (entryLabel) {
