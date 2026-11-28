@@ -4838,6 +4838,17 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     element.setAttribute("dir", normalized === "ar" ? "rtl" : "auto");
   }
 
+  // Randomize the provider order for every quote/ayah request. The remaining
+  // providers are still tried in shuffled order if the selected API fails.
+  function shuffleApiProviderOrder(providers) {
+    const shuffled = [...providers];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    return shuffled;
+  }
+
   async function loadRandomHadith() {
     const signal = renewSignal("hadith");
     renewSignal("hadithTranslation");
@@ -4852,7 +4863,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     renderHadithCommentary("");
     clearApiResponseDetails("hadithMeta");
 
-    const providers = ["ummah", "random", "sahih", "hadeethenc"];
+    const providers = shuffleApiProviderOrder(["ummah", "random", "sahih", "hadeethenc"]);
     try {
       let result = null;
       for (const provider of providers) {
@@ -5281,7 +5292,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     renderQuranCommentary("");
     clearApiResponseDetails("quranMeta");
 
-    const providers = ["ummahapi", "telawa", "ayahquran", "quranproject", "surahpk"];
+    const providers = shuffleApiProviderOrder(["ummahapi", "telawa", "ayahquran", "quranproject", "surahpk"]);
     try {
       let result = null;
       for (const provider of providers) {
