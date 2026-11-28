@@ -667,10 +667,10 @@ details.nav-item > summary:hover{background:#163b30}
         <label class="field-label" for="apiSelect" id="apiSelectLabel">Vakit API Kayna&#287;&#305; Se&ccedil;imi:</label>
         <select id="apiSelect" class="prompt-select">
           <option value="auto" selected>Otomatik · Çalışan kaynağı bul</option>
+          <option value="imsakiyem">İmsakiyem · Diyanet API</option>
           <option value="aladhan">AlAdhan · Prayer Times API</option>
           <option value="ummahapi">UmmahAPI · Prayer Times API</option>
           <option value="qasra">QASRA · Salah API</option>
-          <option value="imsakiyem">İmsakiyem · Diyanet API</option>
         </select>
       </div>
       <div id="providerLocationFields" class="control-grid" style="display:none">
@@ -1820,8 +1820,8 @@ const DIYANET_ALL_LOCATIONS = [];
     actualApiMode: "",
     selectedHadithApi: "",
     selectedQuranApi: "",
-    preferredHadithProvider: "random",
-    preferredQuranProvider: "random",
+    preferredHadithProvider: "auto",
+    preferredQuranProvider: "auto",
     shafaqMode: "general",
     prayerMethod: "auto",
     prayerSchool: "shafii",
@@ -5731,6 +5731,8 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     $("hadithCardTitle").textContent = t("hadithCardTitle");
         $("hadithLangBadge").textContent = contentLanguageBadge();
     $("refreshHadithBtn").textContent = t("refreshHadithBtn");
+    $("hadithApiSelectLabel").textContent = state.lang === "tr" ? "Hadis API kaynağı:" : state.lang === "nl" ? "Hadith-API-bron:" : "Hadith API source:";
+    $("hadithApiSelect").options[0].textContent = state.lang === "tr" ? "Otomatik / Rastgele" : state.lang === "nl" ? "Automatisch / Willekeurig" : "Automatic / Random";
     $("lblHadithProvider").textContent = t("lblHadithProvider");
     $("lblHadithStatus").textContent = t("lblHadithStatus");
     $("lblHadithRef").textContent = t("lblHadithRef");
@@ -5739,6 +5741,8 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     $("quranCardTitle").textContent = t("quranCardTitle");
     $("quranLangBadge").textContent = contentLanguageBadge();
     $("refreshQuranBtn").textContent = t("refreshQuranBtn");
+    $("quranApiSelectLabel").textContent = state.lang === "tr" ? "Kur’an API kaynağı:" : state.lang === "nl" ? "Koran-API-bron:" : "Quran API source:";
+    $("quranApiSelect").options[0].textContent = state.lang === "tr" ? "Otomatik / Rastgele" : state.lang === "nl" ? "Automatisch / Willekeurig" : "Automatic / Random";
     $("lblQuranProvider").textContent = t("lblQuranProvider");
     $("lblQuranStatus").textContent = t("lblQuranStatus");
     $("lblQuranRef").textContent = t("lblQuranRef");
