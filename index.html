@@ -2873,12 +2873,71 @@ const DIYANET_ALL_LOCATIONS = [];
     return getLocationApiRows(unwrapImsakiyemV2Data(payload));
   }
 
+  function getImsakiyemLabel(value) {
+    if (value == null) return "";
+    if (typeof value === "string" || typeof value === "number") return String(value).trim();
+    if (typeof value !== "object") return "";
+    return String(
+      value.name ?? value.name_tr ?? value.nameTr ?? value.name_en ??
+      value.nameEn ?? value.label ?? value.display_name ?? value.value ?? ""
+    ).trim();
+  }
+
+  function getImsakiyemAdminRegionList(value) {
+    if (Array.isArray(value)) return value;
+    if (typeof value === "string") {
+      const raw = value.trim();
+      if (!raw) return [];
+      if (raw.startsWith("[") || raw.startsWith("{")) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed !== value) return getImsakiyemAdminRegionList(parsed);
+        } catch (_) {}
+      }
+      return [raw];
+    }
+    if (!value || typeof value !== "object") return [];
+
+    // A single region object, not a dictionary of districts/metadata.
+    if (getImsakiyemLabel(value)) return [value];
+
+    for (const key of ["items", "regions", "admin_regions", "adminRegions", "results", "list"]) {
+      if (Array.isArray(value[key])) return value[key];
+      if (value[key] && typeof value[key] === "object") {
+        const nested = getImsakiyemAdminRegionList(value[key]);
+        if (nested.length) return nested;
+      }
+    }
+
+    // Some country details serialize admin_regions as a map. Use the map key
+    // as the region only when the value is count/metadata; never blindly use
+    // every object value (that was promoting city/district records to states).
+    const entries = Object.entries(value);
+    if (!entries.length) return [];
+    const keyLooksLikeId = key => /^[a-f0-9]{24}$/i.test(key) || /^\d+$/.test(key);
+    const mapped = [];
+    for (const [key, entry] of entries) {
+      if (["count", "total", "total_count", "district_count", "districts_count", "meta", "version"].includes(key.toLowerCase())) continue;
+      const entryLabel = getImsakiyemLabel(entry);
+      if (entryLabel) {
+        mapped.push(entry);
+      } else if (typeof entry === "number" || typeof entry === "boolean" ||
+                 (entry && typeof entry === "object" && !Array.isArray(entry))) {
+        if (!keyLooksLikeId(key)) mapped.push({ name: key });
+      } else if (typeof entry === "string") {
+        mapped.push({ name: keyLooksLikeId(key) ? entry : keyLooksLikeId(entry) ? key : key });
+      }
+    }
+    return mapped;
+  }
+
   function normalizeImsakiyemAdminRegion(region, countryId) {
     const item = typeof region === "string" ? { name: region } : region;
-    if (!item || typeof item !== "object") return null;
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+
     const rawName = String(
-      item.name ?? item.name_tr ?? item.nameTr ?? item.label ??
-      item.admin_region ?? item.adminRegion ?? item.region ?? item.value ?? ""
+      item.admin_region ?? item.adminRegion ?? item.region ??
+      item.name ?? item.name_tr ?? item.nameTr ?? item.label ?? item.value ?? ""
     ).trim();
     const rawEn = String(
       item.name_en ?? item.nameEn ?? item.english_name ?? item.label_en ?? rawName
@@ -2894,7 +2953,11 @@ const DIYANET_ALL_LOCATIONS = [];
       nameEn: rawEn || rawName,
       nameNl: rawEn || rawName,
       apiName: name,
-      adminRegion: String(item.admin_region ?? item.adminRegion ?? item.region ?? rawName ?? rawEn).trim(),
+      adminRegion: name,
+      adminRegionAliases: [...new Set([
+        item.admin_region, item.adminRegion, item.region, item.name,
+        item.name_tr, item.nameTr, item.name_en, item.nameEn
+      ].map(value => String(value || "").trim()).filter(Boolean))],
       sourceIds: regionId ? { imsakiyem: regionId } : {},
       locationKind: "state",
       catalogSource: "imsakiyem",
@@ -2903,53 +2966,69 @@ const DIYANET_ALL_LOCATIONS = [];
     };
   }
 
-  function getImsakiyemAdminRegionList(value) {
-    if (Array.isArray(value)) return value;
-    if (typeof value === "string" && value.trim()) return [value.trim()];
-    if (!value || typeof value !== "object") return [];
-    for (const key of ["items", "regions", "admin_regions", "adminRegions", "data", "results", "list"]) {
-      if (Array.isArray(value[key])) return value[key];
-    }
-    const values = Object.values(value);
-    if (values.length && values.every(item => typeof item === "string" || (item && typeof item === "object"))) {
-      return values;
-    }
-    return [];
-  }
-
   function getImsakiyemRelationId(value) {
     if (value && typeof value === "object") {
-      value = value._id ?? value.id ?? value.country_id ?? value.state_id ?? value.district_id ?? "";
+      value = value._id ?? value.id ?? value.$oid ??
+        value.country_id ?? value.state_id ?? value.district_id ?? "";
     }
     return String(value ?? "").trim();
   }
 
   function getImsakiyemDistrictRegion(item) {
-    return String(
+    // Deliberately do not infer a region from district.name or nested state
+    // labels: that used to place city names in the state selector.
+    return getImsakiyemLabel(
       item?.admin_region ?? item?.adminRegion ?? item?.region ??
-      item?.state_name ?? item?.stateName ??
-      item?.state?.name ?? item?.state?.name_tr ?? item?.state?.name_en ?? ""
-    ).trim();
+      item?.state_name ?? item?.stateName ?? item?.region_name ?? item?.regionName
+    );
   }
 
-  function filterImsakiyemV2DistrictRows(rows, countryId, regionName = "") {
+  function getImsakiyemDistrictName(item) {
+    return getImsakiyemLabel(item?.display_name ?? item?.displayName ?? item?.name_en ??
+      item?.name ?? item?.name_tr ?? item?.nameTr);
+  }
+
+  function filterImsakiyemV2DistrictRows(rows, countryId, regionNames = [], requireRegion = false) {
     const expectedCountry = String(countryId || "").trim();
-    const expectedRegion = canonicalLocationNameKey(regionName);
+    const aliases = (Array.isArray(regionNames) ? regionNames : [regionNames])
+      .map(value => canonicalLocationNameKey(value))
+      .filter(Boolean);
+
     return (Array.isArray(rows) ? rows : []).filter(item => {
       const rowCountry = getImsakiyemRelationId(
         item?.country_id ?? item?.countryId ?? item?.country
       );
       if (rowCountry && expectedCountry && rowCountry !== expectedCountry) return false;
+
+      if (!aliases.length) return true;
       const rowRegion = getImsakiyemDistrictRegion(item);
-      if (rowRegion && expectedRegion &&
-          canonicalLocationNameKey(rowRegion) !== expectedRegion) return false;
-      return true;
+      if (!rowRegion) return !requireRegion;
+      return aliases.includes(canonicalLocationNameKey(rowRegion));
     });
+  }
+
+  function makeImsakiyemAllRegionsOption(countryId) {
+    return {
+      id: "imsakiyem-all-regions:" + String(countryId),
+      countryId: String(countryId),
+      nameTr: "Tüm bölgeler",
+      nameEn: "All regions",
+      nameNl: "All regions",
+      apiName: "All regions",
+      adminRegion: "",
+      sourceIds: {},
+      locationKind: "state",
+      catalogSource: "imsakiyem",
+      isV2Region: true,
+      isAllRegions: true,
+      displayNames: {}
+    };
   }
 
   async function fetchImsakiyemV2Districts(params, signal) {
     const all = [];
     const seen = new Set();
+
     for (let page = 1; page <= 100; page++) {
       const query = new URLSearchParams();
       for (const [key, value] of Object.entries(params || {})) {
@@ -2966,6 +3045,7 @@ const DIYANET_ALL_LOCATIONS = [];
       if (body?.success === false || body?.error) {
         throw new Error(String(body?.error?.message || body?.message || "İmsakiyem v2 ilçe sorgusu başarısız."));
       }
+
       const rows = getImsakiyemV2Rows(body);
       for (const item of rows) {
         const id = String(item?._id ?? item?.id ?? "").trim();
@@ -2990,8 +3070,10 @@ const DIYANET_ALL_LOCATIONS = [];
     return all;
   }
 
-
   async function loadStatesForCountry(countryObj, preselectStateId = "") {
+    const requestId = Number(state._imsakiyemStatesRequestId || 0) + 1;
+    state._imsakiyemStatesRequestId = requestId;
+
     const stateSel = $("stateSelect");
     const distSel = $("districtSelect");
     state.states = [];
@@ -3011,35 +3093,53 @@ const DIYANET_ALL_LOCATIONS = [];
     ).trim();
     if (!countryId) throw new Error("İmsakiyem ülke kimliği bulunamadı.");
 
+    const isStale = () =>
+      requestId !== state._imsakiyemStatesRequestId ||
+      String(state.selectedCountry?.id || "") !== countryId;
+
     try {
       const response = await fetchJsonWithTimeout(
         IMSAKIYEM_V2_LOCATION_API + "/countries/" + encodeURIComponent(countryId),
         { timeoutMs: 12000 }
       );
+      if (isStale()) return [];
       if (response.data?.success === false || response.data?.error) {
         throw new Error(String(response.data?.error?.message || "İmsakiyem v2 ülke detayı alınamadı."));
       }
 
       const detail = unwrapImsakiyemV2Data(response.data) || {};
+      const nestedCountry = detail.country && typeof detail.country === "object" ? detail.country : {};
       let regionSource =
-        detail.admin_regions ?? detail.adminRegions ?? detail.admin_region ??
-        detail.regions ?? detail.region_list ?? detail.country?.admin_regions ??
-        detail.country?.admin_region ?? [];
+        detail.admin_regions ?? detail.adminRegions ??
+        nestedCountry.admin_regions ?? nestedCountry.adminRegions ??
+        (Array.isArray(detail.admin_region) ? detail.admin_region : null) ??
+        (Array.isArray(nestedCountry.admin_region) ? nestedCountry.admin_region : null) ??
+        detail.regions ?? nestedCountry.regions ?? detail.region_list ?? [];
+
       let regions = getImsakiyemAdminRegionList(regionSource);
 
+      // If the country endpoint has no usable admin_region list, derive only
+      // genuine region labels from v2 district.admin_region (never district.name).
       if (!regions.length) {
         const districts = await fetchImsakiyemV2Districts({ countryId });
+        if (isStale()) return [];
+
         const grouped = new Map();
         for (const district of districts) {
           const regionName = getImsakiyemDistrictRegion(district);
+          const districtName = getImsakiyemDistrictName(district);
           if (!regionName) continue;
+          if (districtName &&
+              canonicalLocationNameKey(regionName) === canonicalLocationNameKey(districtName)) continue;
+
           const key = canonicalLocationNameKey(regionName);
           if (!key || grouped.has(key)) continue;
           grouped.set(key, {
             name: regionName,
-            name_en: district?.state?.name_en || district?.admin_region_en || regionName
+            name_en: district?.admin_region_en || district?.adminRegionEn || regionName
           });
         }
+
         regions = [...grouped.values()];
         state._imsakiyemCountryDistrictCache = districts;
         state._imsakiyemCountryDistrictCacheCountryId = countryId;
@@ -3052,7 +3152,18 @@ const DIYANET_ALL_LOCATIONS = [];
         const key = canonicalLocationNameKey(normalized.adminRegion || normalized.apiName);
         if (key && !uniqueRegions.has(key)) uniqueRegions.set(key, normalized);
       }
+
       state.states = [...uniqueRegions.values()];
+      if (!state.states.length) {
+        // Countries without a separate state/admin-region level still get a
+        // working selector; their cities remain at the district level.
+        if (!Array.isArray(state._imsakiyemCountryDistrictCache)) {
+          state._imsakiyemCountryDistrictCache = await fetchImsakiyemV2Districts({ countryId });
+          state._imsakiyemCountryDistrictCacheCountryId = countryId;
+          if (isStale()) return [];
+        }
+        state.states = [makeImsakiyemAllRegionsOption(countryId)];
+      }
 
       if (preselectStateId) {
         const wanted = String(preselectStateId);
@@ -3063,16 +3174,21 @@ const DIYANET_ALL_LOCATIONS = [];
         ) || null;
       }
     } catch (error) {
+      if (isStale()) return [];
       $("status").textContent = "İmsakiyem v2 eyalet/bölge listesi alınamadı: " +
         String(error?.message || error);
       state.states = [];
     }
 
+    if (isStale()) return [];
     renderStateSelect();
     return state.states;
   }
 
   async function loadDistrictsForState(stateObj, preselectDistrictId = "") {
+    const requestId = Number(state._imsakiyemDistrictsRequestId || 0) + 1;
+    state._imsakiyemDistrictsRequestId = requestId;
+
     const distSel = $("districtSelect");
     state.districts = [];
     state.selectedDistrict = null;
@@ -3088,25 +3204,75 @@ const DIYANET_ALL_LOCATIONS = [];
       getLocationSourceId(state.selectedCountry, "imsakiyem") ||
       state.selectedCountry?.id || stateObj.countryId || ""
     ).trim();
+    const isAllRegions = !!stateObj.isAllRegions;
     const regionName = String(
       stateObj.adminRegion || stateObj.apiName || stateObj.nameTr || stateObj.nameEn || ""
     ).trim();
 
-    if (!countryId || !regionName) {
+    const isStale = () =>
+      requestId !== state._imsakiyemDistrictsRequestId ||
+      String(state.selectedCountry?.id || "") !== countryId ||
+      String(state.selectedState?.id || "") !== String(stateObj.id || "");
+
+    if (!countryId || (!isAllRegions && !regionName)) {
       $("status").textContent = "İmsakiyem v2 ülke veya admin_region bilgisi bulunamadı.";
       renderDistrictSelect();
       return [];
     }
 
     try {
-      const cacheCountryMatches =
+      const cachedForCountry =
         String(state._imsakiyemCountryDistrictCacheCountryId || "") === countryId &&
         Array.isArray(state._imsakiyemCountryDistrictCache);
-      let rows = cacheCountryMatches
-        ? state._imsakiyemCountryDistrictCache
-        : await fetchImsakiyemV2Districts({ countryId, region: regionName });
 
-      rows = filterImsakiyemV2DistrictRows(rows, countryId, regionName);
+      let rows = [];
+      if (isAllRegions) {
+        rows = cachedForCountry
+          ? state._imsakiyemCountryDistrictCache
+          : await fetchImsakiyemV2Districts({ countryId });
+        if (isStale()) return [];
+        rows = filterImsakiyemV2DistrictRows(rows, countryId);
+        state._imsakiyemCountryDistrictCache = rows;
+        state._imsakiyemCountryDistrictCacheCountryId = countryId;
+      } else if (cachedForCountry) {
+        rows = filterImsakiyemV2DistrictRows(
+          state._imsakiyemCountryDistrictCache,
+          countryId,
+          stateObj.adminRegionAliases?.length ? stateObj.adminRegionAliases : [regionName],
+          true
+        );
+      } else {
+        rows = await fetchImsakiyemV2Districts({
+          countryId,
+          region: regionName
+        });
+        if (isStale()) return [];
+
+        rows = filterImsakiyemV2DistrictRows(
+          rows,
+          countryId,
+          stateObj.adminRegionAliases?.length ? stateObj.adminRegionAliases : [regionName],
+          false
+        );
+
+        // Some V2 records omit admin_region in the filtered response. If the
+        // filter returns nothing, fetch the country catalogue once and apply a
+        // strict region match locally rather than enabling a wrong city list.
+        if (!rows.length) {
+          const allCountryRows = await fetchImsakiyemV2Districts({ countryId });
+          if (isStale()) return [];
+          state._imsakiyemCountryDistrictCache = allCountryRows;
+          state._imsakiyemCountryDistrictCacheCountryId = countryId;
+          rows = filterImsakiyemV2DistrictRows(
+            allCountryRows,
+            countryId,
+            stateObj.adminRegionAliases?.length ? stateObj.adminRegionAliases : [regionName],
+            true
+          );
+        }
+      }
+
+      if (isStale()) return [];
       const unique = new Map();
       for (const item of rows) {
         const normalized = normalizeImsakiyemLocation(item, countryId, "district");
@@ -3115,10 +3281,12 @@ const DIYANET_ALL_LOCATIONS = [];
       }
       state.districts = [...unique.values()];
     } catch (error) {
+      if (isStale()) return [];
       $("status").textContent = "İmsakiyem v2 şehir/ilçe listesi alınamadı: " +
         String(error?.message || error);
     }
 
+    if (isStale()) return [];
     if (preselectDistrictId) {
       const wanted = String(preselectDistrictId);
       state.selectedDistrict = state.districts.find(item =>
@@ -5432,6 +5600,8 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
       const cObj = state.countries.find(c => c.id === e.target.value);
       if (!cObj) return;
       state.selectedCountry = cObj;
+      state._imsakiyemDistrictsRequestId = Number(state._imsakiyemDistrictsRequestId || 0) + 1;
+      state._imsakiyemStatesRequestId = Number(state._imsakiyemStatesRequestId || 0) + 1;
       state.actualApiMode = "";
       state.zone = detectTimezoneForCountry(state.selectedCountry);
       state.todayData = null;
@@ -5447,6 +5617,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
       const sObj = state.states.find(s => s.id === e.target.value);
       if (!sObj) return;
       state.selectedState = sObj;
+      state._imsakiyemDistrictsRequestId = Number(state._imsakiyemDistrictsRequestId || 0) + 1;
       state.actualApiMode = "";
       state.todayData = null;
       $("liveDot").classList.remove("synced");
