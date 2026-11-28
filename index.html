@@ -1550,6 +1550,7 @@ const DIYANET_ALL_LOCATIONS = [];
   // countries -> states?countryId -> districts?stateId -> prayer-times/{districtId}/{period}.
   const IMSAKIYEM_LOCATION_API = "https://ezanvakti.imsakiyem.com/api/locations";
   const IMSAKIYEM_PRAYER_TIMES_API = "https://ezanvakti.imsakiyem.com/api/prayer-times";
+  const IMSAKIYEM_DISTRICT_DETAILS_CACHE = new Map();
   const LOCATION_TRANSLATION_CACHE = new Map();
 
   function isTurkeyCountry(country) {
@@ -2470,21 +2471,47 @@ const DIYANET_ALL_LOCATIONS = [];
     $("zikrResetBtn").textContent = t("zikrResetBtn");
   }
 
-  async function resolveImsakiyemDistrictId(districtObj, source) {
+  async function resolveImsakiyemDistrictId(districtObj, source, signal) {
     if (source !== "imsakiyem") {
       throw new Error("Bu konum için desteklenmeyen şehir ID kaynağı.");
     }
-    // Some newer subdistrict records have their own _id but their public prayer
-    // page (url) points to the parent district. Use that canonical prayer ID.
-    const districtId = String(
-      districtObj?.prayerDistrictId ||
-      getImsakiyemPrayerDistrictIdFromUrl(districtObj?.sourceUrl || districtObj?.url) ||
+    const selectedId = String(
       getLocationSourceId(districtObj, "imsakiyem") || districtObj?.id || ""
     ).trim();
-    if (!districtId) {
-      throw new Error("Seçilen ilçe için İmsakiyem namaz vakti district ID bulunamadı.");
+    if (!selectedId) {
+      throw new Error("Seçilen ilçe için İmsakiyem district ID bulunamadı.");
     }
-    return districtId;
+
+    // Newer subdistrict rows can have their own _id while their public prayer
+    // page points to a parent district. Prefer the explicit page mapping.
+    const mappedId = String(
+      districtObj?.prayerDistrictId ||
+      getImsakiyemPrayerDistrictIdFromUrl(districtObj?.sourceUrl || districtObj?.url) ||
+      ""
+    ).trim();
+    if (mappedId) return mappedId;
+    if (IMSAKIYEM_DISTRICT_DETAILS_CACHE.has(selectedId)) {
+      return IMSAKIYEM_DISTRICT_DETAILS_CACHE.get(selectedId);
+    }
+
+    // The documented district-detail endpoint can supply the canonical URL
+    // when the list response omits it. Fall back to the selected ID if detail
+    // metadata is unavailable; the prayer-times endpoint remains authoritative.
+    let resolvedId = selectedId;
+    try {
+      const detailResponse = await fetchJsonWithTimeout(
+        IMSAKIYEM_LOCATION_API + "/districts/" + encodeURIComponent(selectedId),
+        { signal, timeoutMs: 9000 }
+      );
+      if (!isImsakiyemApiFailure(detailResponse.data)) {
+        const detail = getImsakiyemApiData(detailResponse.data);
+        resolvedId = getImsakiyemPrayerDistrictId(detail) || selectedId;
+      }
+    } catch (error) {
+      if (signal?.aborted) throw error;
+    }
+    IMSAKIYEM_DISTRICT_DETAILS_CACHE.set(selectedId, resolvedId);
+    return resolvedId;
   }
 
   function currentDeviceTimezone(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||DEFAULT_ZONE;}catch(_){return DEFAULT_ZONE;}}
@@ -2745,7 +2772,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
   }
 
   async function fetchFromImsakiyem(isoDate, districtObj, signal) {
-    const districtId = await resolveImsakiyemDistrictId(districtObj, "imsakiyem");
+    const districtId = await resolveImsakiyemDistrictId(districtObj, "imsakiyem", signal);
     const params = new URLSearchParams({
       startDate: isoDate,
       endDate: isoDate,
