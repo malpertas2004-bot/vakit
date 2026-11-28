@@ -3563,10 +3563,16 @@ const DIYANET_ALL_LOCATIONS = [];
           allCountryRows = [];
         }
       }
-      const localMatches = allCountryRows.filter(item =>
-        getImsakiyemParentId(item, "country") === countryId &&
-        (isAllRegions || !stateId || getImsakiyemParentId(item, "state") === stateId)
-      );
+      const localMatches = allCountryRows.filter(item => {
+        if (getImsakiyemParentId(item, "country") !== countryId) return false;
+        if (isAllRegions) return true;
+        if (stateId) return getImsakiyemParentId(item, "state") === stateId;
+        const rowRegion = getImsakiyemTurkishLabel(
+          item?.admin_region_tr ?? item?.adminRegionTr ?? item?.admin_region ??
+          item?.adminRegion ?? item?.region ?? item?.state_name ?? item?.stateName
+        );
+        return !!regionKey && canonicalLocationNameKey(rowRegion) === regionKey;
+      });
       parsed = [];
       for (const item of localMatches) {
         const normalized = normalizeImsakiyemLocation(item, countryId, "district");
