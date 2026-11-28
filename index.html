@@ -1709,6 +1709,966 @@ const DIYANET_ALL_LOCATIONS = [];
     };
   }
 
+  async function localizeLocationRecords(records) {
+    // Country, state/province and city labels are API data, not translatable UI text.
+    // Keep this compatibility function as a no-op for existing callers.
+    return Array.isArray(records) ? records : [];
+  }
+
+  /* O(1) Local Index for Instant Diyanet District ID Lookup */
+  /* Application Reactive State */
+  const state = {
+    lang: "tr",
+    contentLang: "tr",
+    zone: DEFAULT_ZONE,
+    countries: [],
+    states: [],
+    districts: [],
+    selectedCountry: null,
+    selectedState: null,
+    selectedDistrict: null,
+    selectedApiMode: "auto",
+    actualApiMode: "",
+    selectedHadithApi: "",
+    selectedQuranApi: "",
+    preferredHadithProvider: "random",
+    preferredQuranProvider: "random",
+    shafaqMode: "general",
+    prayerMethod: "auto",
+    prayerSchool: "shafii",
+    highLatitudeRule: "recommended",
+    customFajrAngle: 18,
+    customMaghribSetting: "",
+    customIshaSetting: 17,
+    prayerTune: "",
+    midnightMode: "0",
+    calendarMode: "gregorian",
+    zikrCount: 0,
+    zikrPhrase: "subhanallah",
+    todayData: null,
+    soundEnabled: false,
+    lastPlayedStamp: "",
+    lastHourlyCheck: "",
+    lastStatusType: "missing",
+    lastStatusMeta: {},
+    nextHadithAt: Date.now() + QUOTE_ROTATE_MS,
+    nextQuranAt: Date.now() + QUOTE_ROTATE_MS,
+    lastRenderedEmptySig: "",
+    qasraSearchResults: [],
+    qasraPendingLocation: null
+  };
+
+  const adhanUrls = { Fajr: null, Dhuhr: null, Asr: null, Maghrib: null, Isha: null };
+  const adhanFileNames = { Fajr: "", Dhuhr: "", Asr: "", Maghrib: "", Isha: "" };
+
+  /* AbortControllers for cancellable prayer-time and quote requests */
+  const inflight = {
+    prayer: null,
+    hadith: null,
+    quran: null
+  };
+
+  function renewSignal(domain) {
+    if (inflight[domain]) {
+      try { inflight[domain].abort(); } catch (_) {}
+    }
+    inflight[domain] = new AbortController();
+    return inflight[domain].signal;
+  }
+
+  function t(key, vars = {}) {
+    let str = I18N[state.lang]?.[key] ?? I18N.tr[key] ?? key;
+    for (const [k, v] of Object.entries(vars)) {
+      str = str.replaceAll(`{${k}}`, String(v));
+    }
+    return str;
+  }
+
+  /* ==========================================================================
+     4. TEXT NORMALIZATION & TURKISH / ENGLISH / DUTCH ORTHOGRAPHY
+     ========================================================================== */
+  function fixTurkishText(raw) {
+    let s = String(raw ?? "").trim();
+    if (!s) return "";
+    const mojibakeMap = [
+      [/Ä±/g, "ı"], [/Ä°/g, "İ"],
+      [/ÅŸ/g, "ş"], [/Åž/g, "Ş"],
+      [/ÄŸ/g, "ğ"], [/Äž/g, "Ğ"],
+      [/Ã¼/g, "ü"], [/Ãœ/g, "Ü"],
+      [/Ã¶/g, "ö"], [/Ã–/g, "Ö"],
+      [/Ã§/g, "ç"], [/Ã‡/g, "Ç"],
+      [/Ã¢/g, "â"], [/Ã‚/g, "Â"],
+      [/Ã®/g, "î"], [/ÃŽ/g, "Î"],
+      [/Ã»/g, "û"], [/Ã›/g, "Û"]
+    ];
+    for (const [rx, rep] of mojibakeMap) {
+      s = s.replace(rx, rep);
+    }
+    return s.normalize("NFC");
+  }
+
+  function hasTurkishDiacritics(str) {
+    return /[çğıİöşüÇĞÖŞÜ]/.test(fixTurkishText(str));
+  }
+
+  function asciiFoldKey(raw) {
+    return fixTurkishText(raw)
+      .toLowerCase()
+      .replace(/ı/g, "i")
+      .replace(/İ/g, "i")
+      .replace(/ğ/g, "g")
+      .replace(/ü/g, "u")
+      .replace(/ş/g, "s")
+      .replace(/ö/g, "o")
+      .replace(/ç/g, "c")
+      .replace(/â/g, "a")
+      .replace(/î/g, "i")
+      .replace(/û/g, "u")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/\b(s\.?\s*arabistan|s\.?\s*arabistani)\b/gi, "suudi arabistan")
+      .replace(/\s*-\s*/g, "-")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  const LOWER_PARTICLES = new Set([
+    "aan", "den", "der", "de", "het", "ten", "ter", "van", "op", "bij",
+    "am", "an", "im", "in", "zu", "zum", "zur", "ob",
+    "sur", "sous", "en", "du", "des", "la", "le", "les", "aux", "au",
+    "of", "on", "upon", "the", "and"
+  ]);
+
+  function formatLatinName(raw) {
+    // Dotless Turkish ı and dotted capital İ belong to Turkish orthography.
+    // Normalize them before any English/Dutch title-casing of names.
+    const s = fixTurkishText(raw).replace(/ı/g, "i").replace(/İ/g, "I");
+    if (!s) return "";
+    const lower = s.toLocaleLowerCase("en-US");
+    return lower.replace(/(^|[\s\-(./])('s-)?([\p{L}]+)/gu, (match, sep, sPrefix, word, offset) => {
+      const prefix = sPrefix ? "'s-" : "";
+      let formattedWord;
+      if (!prefix && offset > 0 && LOWER_PARTICLES.has(word)) {
+        formattedWord = word;
+      } else if (word.startsWith("ij") && word.length > 2) {
+        formattedWord = "IJ" + word.slice(2);
+      } else {
+        formattedWord = word.charAt(0).toLocaleUpperCase("en-US") + word.slice(1);
+      }
+      return sep + prefix + formattedWord;
+    });
+  }
+
+  function resolveCanonicalCountryId(rawCountryId, fallbackCountryObj = null) {
+    const requestedId = String(rawCountryId || "").trim();
+    const direct = DIYANET_ALL_LOCATIONS.find(country => String(country.id) === requestedId);
+    if (direct) return String(direct.id);
+
+    if (requestedId) {
+      const sourceMatch = (state.countries || []).filter(country =>
+        Object.values(country.sourceIds || {}).some(sourceId => String(sourceId) === requestedId)
+      );
+      if (sourceMatch.length === 1) return String(sourceMatch[0].id);
+    }
+
+    const names = [
+      fallbackCountryObj?.nameTr,
+      fallbackCountryObj?.nameEn,
+      fallbackCountryObj?.nameNl
+    ].map(canonicalLocationNameKey).filter(Boolean);
+    if (names.length) {
+      const matches = DIYANET_ALL_LOCATIONS.filter(country =>
+        [country.nameTr, country.nameEn, country.nameNl]
+          .some(name => names.includes(canonicalLocationNameKey(name)))
+      );
+      if (matches.length === 1) return String(matches[0].id);
+    }
+
+    const selectedId = String(state.selectedCountry?.id || "");
+    if (DIYANET_ALL_LOCATIONS.some(country => String(country.id) === selectedId)) {
+      return selectedId;
+    }
+    return requestedId;
+  }
+
+  const UAE_LOCATION_NAMES = Object.freeze({
+    abudhabi: { tr: "Abu Dabi", en: "Abu Dhabi", nl: "Abu Dhabi" },
+    ajman: { tr: "Ajman", en: "Ajman", nl: "Ajman" },
+    alain: { tr: "Al Ain", en: "Al Ain", nl: "Al Ain" },
+    dubai: { tr: "Dubai", en: "Dubai", nl: "Dubai" },
+    rasalkhaimah: { tr: "Ras Al Khaimah", en: "Ras Al Khaimah", nl: "Ras Al Khaimah" },
+    sharjah: { tr: "Sharjah", en: "Sharjah", nl: "Sharjah" },
+    fujairah: { tr: "Fujairah", en: "Fujairah", nl: "Fujairah" },
+    ummalquwain: { tr: "Umm Al Quwain", en: "Umm Al Quwain", nl: "Umm Al Quwain" }
+  });
+  const UAE_LOCATION_ALIASES = Object.freeze({
+    abudabi: "abudhabi",
+    dubayi: "dubai",
+    alayn: "alain"
+  });
+
+  function getUaeCanonicalName(obj, lang) {
+    const keys = [
+      obj?.nameEn, obj?.nameNl, obj?.nameTr,
+      ...(Array.isArray(obj?.nameAliases) ? obj.nameAliases : [])
+    ].map(locationNameIdentityKey).filter(Boolean);
+    for (const rawKey of keys) {
+      const key = UAE_LOCATION_ALIASES[rawKey] || rawKey;
+      if (UAE_LOCATION_NAMES[key]) return UAE_LOCATION_NAMES[key][lang] || UAE_LOCATION_NAMES[key].en;
+    }
+    return "";
+  }
+
+  function findEmbeddedLocalizedLocation(obj, type, countryId) {
+    if (type !== "state" && type !== "district") return null;
+    const country = DIYANET_ALL_LOCATIONS.find(item => String(item.id) === String(countryId));
+    if (!country) return null;
+
+    const candidates = type === "state"
+      ? (country.states || [])
+      : (country.states || []).flatMap(item => item.districts || []);
+    const rawKeys = new Set([
+      obj?.nameTr,
+      obj?.nameEn,
+      obj?.nameNl,
+      ...(Array.isArray(obj?.nameAliases) ? obj.nameAliases : [])
+    ].map(canonicalLocationNameKey).filter(Boolean));
+    if (!rawKeys.size) return null;
+
+    const matches = candidates.filter(candidate =>
+      [candidate.nameTr, candidate.nameEn, candidate.nameNl]
+        .some(name => rawKeys.has(canonicalLocationNameKey(name)))
+    );
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  function getLocalizedLocationName(obj) {
+    if (!obj) return "";
+    const isImsakiyem = obj.catalogSource === "imsakiyem" ||
+      Object.prototype.hasOwnProperty.call(obj.sourceIds || {}, "imsakiyem");
+    if (isImsakiyem) {
+      // İmsakiyem source fields: name (Turkish) and name_en (English).
+      // English and Dutch UI both use the API's English value.
+      const preferred = state.lang === "tr"
+        ? (obj.nameTr || obj.apiName || obj.name || obj.nameEn || obj.nameNl)
+        : (obj.nameEn || obj.apiName || obj.name || obj.nameTr || obj.nameNl);
+      return String(preferred || "");
+    }
+    return String(obj.apiName || obj.name || obj.nameTr || obj.nameEn || obj.nameNl || "");
+  }
+
+  const getApiQueryEn = obj => fixTurkishText(obj?.nameEn || obj?.nameTr || "");
+  const getApiQueryTr = obj => fixTurkishText(obj?.nameTr || obj?.nameEn || "");
+  const slugifyCity = name => asciiFoldKey(name).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+  function detectTimezoneForCountry(countryObj) {
+    if (countryObj?.tz && typeof countryObj.tz === "string") return countryObj.tz;
+    const cName = asciiFoldKey(countryObj?.nameEn || countryObj?.nameTr || "");
+    const tzRules = [
+      [["hollanda", "netherlands"], "Europe/Amsterdam"],
+      [["turkiye", "turkey"], "Europe/Istanbul"],
+      [["almanya", "germany"], "Europe/Berlin"],
+      [["belcika", "belgium"], "Europe/Brussels"],
+      [["fransa", "france"], "Europe/Paris"],
+      [["avusturya", "austria"], "Europe/Vienna"],
+      [["isvicre", "switzerland"], "Europe/Zurich"],
+      [["ingiltere", "united kingdom"], "Europe/London"],
+      [["italya", "italy"], "Europe/Rome"],
+      [["ispanya", "spain"], "Europe/Madrid"],
+      [["isvec", "sweden"], "Europe/Stockholm"],
+      [["norvec", "norway"], "Europe/Oslo"],
+      [["danimarka", "denmark"], "Europe/Copenhagen"],
+      [["filistin", "palestine"], "Asia/Gaza"],
+      [["karadag", "montenegro"], "Europe/Podgorica"],
+      [["urdun", "jordan"], "Asia/Amman"],
+      [["suudi arabistan", "saudi arabia"], "Asia/Riyadh"],
+      [["birlesik arap emirlikleri", "united arab emirates"], "Asia/Dubai"],
+      [["katar", "qatar"], "Asia/Qatar"],
+      [["kuveyt", "kuwait"], "Asia/Kuwait"],
+      [["misir", "egypt"], "Africa/Cairo"],
+      [["fas", "morocco"], "Africa/Casablanca"],
+      [["cezayir", "algeria"], "Africa/Algiers"],
+      [["tunus", "tunisia"], "Africa/Tunis"],
+      [["tacikistan", "tajikistan"], "Asia/Dushanbe"],
+      [["ozbekistan", "uzbekistan"], "Asia/Tashkent"],
+      [["kazakistan", "kazakhstan"], "Asia/Almaty"],
+      [["kirgizistan", "kyrgyzstan"], "Asia/Bishkek"],
+      [["turkmenistan"], "Asia/Ashgabat"],
+      [["azerbaycan", "azerbaijan"], "Asia/Baku"],
+      [["endonezya", "indonesia"], "Asia/Jakarta"],
+      [["malezya", "malaysia"], "Asia/Kuala_Lumpur"],
+      [["japonya", "japan"], "Asia/Tokyo"],
+      [["avustralya", "australia"], "Australia/Sydney"],
+      [["kanada", "canada"], "America/Toronto"],
+      [["abd", "united states", "amerika"], "America/New_York"]
+    ];
+    for (const [keywords, tz] of tzRules) {
+      if (keywords.some(kw => cName.includes(kw))) return tz;
+    }
+    return countryObj?.tz || DEFAULT_ZONE;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  /* ==========================================================================
+     5. PERSISTENCE SERVICE (LOCALSTORAGE + INDEXEDDB AUDIO VAULT)
+     ========================================================================== */
+  const Persistence = {
+    loadPrefs() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) {
+        return null;
+      }
+    },
+    savePrefs() {
+      try {
+        const payload = {
+          lang: state.lang,
+          contentLang: state.contentLang,
+          countryId: state.selectedCountry?.id || "",
+          stateId: state.selectedState?.id || "",
+          districtId: state.selectedDistrict?.id || "",
+          apiMode: state.selectedApiMode || "",
+          aladhanCountryName: $("aladhanCountryInput")?.value || "",
+          aladhanStateName: $("aladhanStateInput")?.value || "",
+          aladhanCityName: $("aladhanCityInput")?.value || "",
+          providerCityName: state.selectedDistrict?.nameEn || state.selectedDistrict?.nameTr || "",
+          providerStateName: state.selectedState?.nameEn || state.selectedState?.nameTr || "",
+          providerCountryName: state.selectedCountry?.nameEn || state.selectedCountry?.nameTr || "",
+          providerLat: Number.isFinite(Number(state.selectedDistrict?.lat)) ? Number(state.selectedDistrict.lat) : null,
+          providerLng: Number.isFinite(Number(state.selectedDistrict?.lng)) ? Number(state.selectedDistrict.lng) : null,
+          providerTimezone: state.zone || DEFAULT_ZONE,
+          preferredHadithProvider: state.preferredHadithProvider,
+          preferredQuranProvider: state.preferredQuranProvider,
+          shafaqMode: state.shafaqMode,
+          prayerMethod: state.prayerMethod || "auto",
+          prayerSchool: state.prayerSchool || "shafii",
+          highLatitudeRule: state.highLatitudeRule || "recommended",
+          customFajrAngle: state.customFajrAngle,
+          customMaghribSetting: state.customMaghribSetting,
+          customIshaSetting: state.customIshaSetting,
+          prayerTune: state.prayerTune,
+          midnightMode: state.midnightMode,
+          calendarMode: state.calendarMode || "gregorian",
+          volume: Number($("volume")?.value ?? 85)
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (_) {}
+    },
+    clearPrefs() {
+      try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    },
+    openAudioDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) return reject(new Error("IndexedDB unavailable"));
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(DB_STORE)) {
+            db.createObjectStore(DB_STORE, { keyPath: "key" });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    },
+    async saveAudioTrack(key, file) {
+      try {
+        const db = await this.openAudioDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(DB_STORE, "readwrite");
+          tx.objectStore(DB_STORE).put({ key, blob: file, filename: file.name });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+        db.close();
+      } catch (_) {}
+    },
+    async removeAudioTrack(key) {
+      try {
+        const db = await this.openAudioDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(DB_STORE, "readwrite");
+          tx.objectStore(DB_STORE).delete(key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+        db.close();
+      } catch (_) {}
+    },
+    async restoreAllAudioTracks() {
+      try {
+        const db = await this.openAudioDB();
+        const items = await new Promise((resolve, reject) => {
+          const tx = db.transaction(DB_STORE, "readonly");
+          const req = tx.objectStore(DB_STORE).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+        db.close();
+        for (const item of items) {
+          if (item?.key && item?.blob) {
+            if (adhanUrls[item.key]) URL.revokeObjectURL(adhanUrls[item.key]);
+            adhanUrls[item.key] = URL.createObjectURL(item.blob);
+            adhanFileNames[item.key] = item.filename || "custom-audio";
+          }
+        }
+      } catch (_) {}
+    }
+  };
+
+  /* ==========================================================================
+     6. HTTP CLIENT WITH TIMEOUT & ABORT SUPPORT
+     ========================================================================== */
+  async function fetchJsonWithTimeout(url, { signal, timeoutMs = FETCH_TIMEOUT_MS } = {}) {
+    const timeoutCtrl = new AbortController();
+    const timer = setTimeout(() => timeoutCtrl.abort(new Error("Timeout")), timeoutMs);
+    const onExternalAbort = () => timeoutCtrl.abort(signal.reason || new Error("Aborted"));
+    if (signal) {
+      if (signal.aborted) {
+        clearTimeout(timer);
+        throw new Error("Aborted");
+      }
+      signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+    const t0 = performance.now();
+    try {
+      const res = await fetch(url, { cache: "no-store", signal: timeoutCtrl.signal });
+      const ms = Math.round(performance.now() - t0);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      return { data, status: res.status, ms, headers: res.headers };
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", onExternalAbort);
+    }
+  }
+
+  async function fetchJsonPostWithTimeout(url, body, { signal, timeoutMs = FETCH_TIMEOUT_MS } = {}) {
+    const timeoutCtrl = new AbortController();
+    const timer = setTimeout(() => timeoutCtrl.abort(new Error("Timeout")), timeoutMs);
+    const onExternalAbort = () => timeoutCtrl.abort(signal.reason || new Error("Aborted"));
+    if (signal) {
+      if (signal.aborted) { clearTimeout(timer); throw new Error("Aborted"); }
+      signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+    const started = performance.now();
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify(body),
+        signal: timeoutCtrl.signal
+      });
+      const ms = Math.round(performance.now() - started);
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return { data: await response.json(), status: response.status, ms };
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", onExternalAbort);
+    }
+  }
+
+  async function fetchApiPayloadWithTimeout(url, { signal, timeoutMs = FETCH_TIMEOUT_MS, headers } = {}) {
+    const timeoutCtrl = new AbortController();
+    const timer = setTimeout(() => timeoutCtrl.abort(new Error("Timeout")), timeoutMs);
+    const onExternalAbort = () => timeoutCtrl.abort(signal.reason || new Error("Aborted"));
+    if (signal) {
+      if (signal.aborted) {
+        clearTimeout(timer);
+        throw new Error("Aborted");
+      }
+      signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+    const t0 = performance.now();
+    try {
+      const fetchOptions = { cache: "no-store", signal: timeoutCtrl.signal };
+      if (headers) fetchOptions.headers = headers;
+      const res = await fetch(url, fetchOptions);
+      const ms = Math.round(performance.now() - t0);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const raw = await res.text();
+      let data = raw;
+      try { data = JSON.parse(raw); } catch (_) {}
+      return { data, status: res.status, ms, headers: res.headers };
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", onExternalAbort);
+    }
+  }
+
+  const RELIGIOUS_TRANSLATION_CACHE = new Map();
+
+  function utf8Length(value) {
+    return new TextEncoder().encode(String(value)).length;
+  }
+
+  function splitTranslationLine(line, maxBytes = 430) {
+    const words = String(line).split(/\s+/).filter(Boolean);
+    const chunks = [];
+    let current = [];
+    for (const word of words) {
+      if (utf8Length(word) > maxBytes) {
+        if (current.length) { chunks.push(current.join(" ")); current = []; }
+        let piece = "";
+        for (const char of word) {
+          if (utf8Length(piece + char) > maxBytes && piece) {
+            chunks.push(piece);
+            piece = char;
+          } else piece += char;
+        }
+        if (piece) chunks.push(piece);
+        continue;
+      }
+      const candidate = current.concat(word).join(" ");
+      if (utf8Length(candidate) > maxBytes && current.length) {
+        chunks.push(current.join(" "));
+        current = [word];
+      } else current.push(word);
+    }
+    if (current.length) chunks.push(current.join(" "));
+    return chunks;
+  }
+
+  function decodeTranslatedHtml(value) {
+    const element = document.createElement("textarea");
+    element.innerHTML = String(value ?? "");
+    return element.value;
+  }
+
+  async function translateChunkWithMyMemory(text, from, to, signal) {
+    const params = new URLSearchParams({ q: text, langpair: from + "|" + to });
+    const url = "https://api.mymemory.translated.net/get?" + params.toString();
+    const response = await fetchApiPayloadWithTimeout(url, { signal, timeoutMs: 9000 });
+    const data = response.data;
+    if (Number(data?.responseStatus) !== 200 || typeof data?.responseData?.translatedText !== "string") {
+      throw new Error(data?.responseDetails || "MyMemory translation unavailable");
+    }
+    return decodeTranslatedHtml(data.responseData.translatedText);
+  }
+
+  async function translateChunkWithGoogleFallback(text, from, to, signal) {
+    const params = new URLSearchParams({ client: "gtx", sl: from, tl: to, dt: "t", q: text });
+    const url = "https://translate.googleapis.com/translate_a/single?" + params.toString();
+    const response = await fetchApiPayloadWithTimeout(url, { signal, timeoutMs: 9000 });
+    const rows = Array.isArray(response.data?.[0]) ? response.data[0] : [];
+    const translated = rows.map(row => Array.isArray(row) ? row[0] || "" : "").join("");
+    if (!translated) throw new Error("Google Translate fallback returned no text");
+    return translated;
+  }
+
+  async function translateReligiousText(rawText, fromLang, toLang, signal) {
+    const original = String(rawText ?? "");
+    const from = String(fromLang || "tr").toLowerCase();
+    const to = String(toLang || "tr").toLowerCase();
+    if (!original || from === to || !["tr","en","nl","ar","id","ur","hi"].includes(from) || !["tr","en","nl"].includes(to)) {
+      return original;
+    }
+
+    const cacheKey = from + "|" + to + "|" + original;
+    if (RELIGIOUS_TRANSLATION_CACHE.has(cacheKey)) return RELIGIOUS_TRANSLATION_CACHE.get(cacheKey);
+
+    const translatedLines = [];
+    const lines = original.split(/(\r?\n)/);
+    for (const line of lines) {
+      if (signal && signal.aborted) throw new Error("Translation aborted");
+      if (!line || /^\r?\n$/.test(line) || !line.trim()) {
+        translatedLines.push(line);
+        continue;
+      }
+      const chunks = splitTranslationLine(line);
+      const translatedChunks = [];
+      for (const chunk of chunks) {
+        if (signal && signal.aborted) throw new Error("Translation aborted");
+        let translated;
+        try {
+          translated = await translateChunkWithMyMemory(chunk, from, to, signal);
+        } catch (primaryError) {
+          if (signal && signal.aborted) throw primaryError;
+          translated = await translateChunkWithGoogleFallback(chunk, from, to, signal);
+        }
+        translatedChunks.push(translated);
+      }
+      translatedLines.push(translatedChunks.join(" "));
+    }
+    const translated = translatedLines.join("");
+    if (!translated.trim()) throw new Error("Translation APIs returned an empty text");
+    RELIGIOUS_TRANSLATION_CACHE.set(cacheKey, translated);
+    if (RELIGIOUS_TRANSLATION_CACHE.size > 120) {
+      const oldest = RELIGIOUS_TRANSLATION_CACHE.keys().next().value;
+      RELIGIOUS_TRANSLATION_CACHE.delete(oldest);
+    }
+    return translated;
+  }
+
+  /* ==========================================================================
+     7. TIMEZONE & ASTRONOMICAL DIYANET CALCULATION ENGINE (OFFLINE)
+     ========================================================================== */
+  function localParts(date = new Date()) {
+    const p = new Intl.DateTimeFormat("en-CA", {
+      timeZone: state.zone, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    }).formatToParts(date);
+    return Object.fromEntries(p.map(x => [x.type, x.value]));
+  }
+
+  const dateKey = d => `${d.year}-${d.month}-${d.day}`;
+  const hourKey = d => `${d.year}-${d.month}-${d.day}-${d.hour}`;
+
+  function formatDate() {
+    const date = new Date();
+    const options = {
+      timeZone: state.zone,
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric"
+    };
+    if (state.calendarMode === "hijri") {
+      try {
+        return new Intl.DateTimeFormat(I18N[state.lang].locale, {
+          ...options, calendar: "islamic-umalqura"
+        }).format(date);
+      } catch (_) {
+        return new Intl.DateTimeFormat(I18N[state.lang].locale, {
+          ...options, calendar: "islamic"
+        }).format(date);
+      }
+    }
+    return new Intl.DateTimeFormat(I18N[state.lang].locale, {
+      ...options, calendar: "gregory"
+    }).format(date);
+  }
+
+  function formatDeviceClock() {
+    return new Intl.DateTimeFormat(I18N[state.lang].locale, {
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    }).format(new Date());
+  }
+
+  function formatClock() {
+    return new Intl.DateTimeFormat(I18N[state.lang].locale, {
+      timeZone: state.zone, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+    }).format(new Date());
+  }
+
+  function cleanTime(s) {
+    const str = String(s || "").trim();
+    const isoMatch = str.match(/T(\d{2}:\d{2})/);
+    if (isoMatch) return isoMatch[1];
+    const match = str.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
+    if (match) {
+      let hour = Number(match[1]);
+      const minute = Number(match[2]);
+      if (match[3]) {
+        const suffix = match[3].toUpperCase();
+        hour = hour % 12 + (suffix === "PM" ? 12 : 0);
+      }
+      return String(hour).padStart(2, "0") + ":" + String(minute).padStart(2, "0");
+    }
+    return str.split(" ")[0].slice(0, 5);
+  }
+
+  function targetDate(time, dayOffset = 0) {
+    const [h, m] = time.split(":").map(Number);
+    const p = localParts();
+    const base = new Date(Date.UTC(+p.year, +p.month - 1, +p.day + dayOffset, h, m, 0));
+    let guess = base.getTime();
+    for (let i = 0; i < 3; i++) {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: state.zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+      }).formatToParts(new Date(guess));
+      const hh = +parts.find(x => x.type === "hour").value;
+      const mm = +parts.find(x => x.type === "minute").value;
+      guess += (h * 60 + m - hh * 60 - mm) * 60000;
+    }
+    return guess;
+  }
+
+  function getTimezoneOffsetMinutes(tz, date = new Date()) {
+    try {
+      const utcDate = new Date(date.toLocaleString("en-US", { timeZone: "UTC" }));
+      const tzDate = new Date(date.toLocaleString("en-US", { timeZone: tz }));
+      return Math.round((tzDate - utcDate) / 60000);
+    } catch (_) {
+      return 60;
+    }
+  }
+
+  /* Pure Astronomical Solar Calculator (Diyanet Method: Fajr 18°, Isha 17°, Shafi'i Asr) */
+  function computeAstronomicalDiyanetTimes(p, lat, lng, tzOffsetHours, applyTemkin = true) {
+    const Y = Number(p.year), M = Number(p.month), D = Number(p.day);
+    const rad = d => (d * Math.PI) / 180;
+    const deg = r => (r * 180) / Math.PI;
+    const fixAngle = a => a - 360 * Math.floor(a / 360);
+    const fixHour = h => h - 24 * Math.floor(h / 24);
+
+    let y = Y, m = M;
+    if (m <= 2) { y -= 1; m += 12; }
+    const A = Math.floor(y / 100);
+    const B = 2 - A + Math.floor(A / 4);
+    const jd = Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + D + B - 1524.5;
+
+    const sunPos = (j) => {
+      const d = j - 2451545.0;
+      const g = fixAngle(357.529 + 0.98560028 * d);
+      const q = fixAngle(280.459 + 0.98564736 * d);
+      const L = fixAngle(q + 1.915 * Math.sin(rad(g)) + 0.020 * Math.sin(rad(2 * g)));
+      const e = 23.439 - 0.00000036 * d;
+      const RA = deg(Math.atan2(Math.cos(rad(e)) * Math.sin(rad(L)), Math.cos(rad(L)))) / 15;
+      const decl = deg(Math.asin(Math.sin(rad(e)) * Math.sin(rad(L))));
+      const eqt = q / 15 - fixHour(RA);
+      return { decl, eqt };
+    };
+
+    const midDay = (tFrac) => {
+      const { eqt } = sunPos(jd + tFrac);
+      return fixHour(12 - eqt);
+    };
+
+    const sunAngleTime = (angle, tFrac, ccw) => {
+      const { decl } = sunPos(jd + tFrac);
+      const noon = midDay(tFrac);
+      const cosVal = (-Math.sin(rad(angle)) - Math.sin(rad(decl)) * Math.sin(rad(lat))) /
+                     (Math.cos(rad(decl)) * Math.cos(rad(lat)));
+      const clamped = Math.max(-0.9999, Math.min(0.9999, cosVal));
+      const t = deg(Math.acos(clamped)) / 15;
+      return noon + (ccw ? -t : t);
+    };
+
+    const asrTime = (factor, tFrac) => {
+      const { decl } = sunPos(jd + tFrac);
+      const angle = -deg(Math.atan(1 / (factor + Math.tan(rad(Math.abs(lat - decl))))));
+      return sunAngleTime(angle, tFrac, false);
+    };
+
+    const fajrH = sunAngleTime(18, 5 / 24, true);
+    const sunriseH = sunAngleTime(0.833, 6 / 24, true);
+    const dhuhrH = midDay(12 / 24);
+    const asrH = asrTime(1, 13 / 24);
+    const maghribH = sunAngleTime(0.833, 18 / 24, false);
+    const ishaH = sunAngleTime(17, 18 / 24, false);
+
+    // Diyanet Temkin (safety margin in minutes)
+    const temkin = applyTemkin
+      ? { Fajr: -2, Sunrise: -7, Dhuhr: 5, Asr: 4, Maghrib: 7, Isha: 2 }
+      : { Fajr: 0, Sunrise: 0, Dhuhr: 0, Asr: 0, Maghrib: 0, Isha: 0 };
+
+    const toHHMM = (rawH, offsetMin) => {
+      const adjusted = fixHour(rawH + tzOffsetHours - lng / 15) + offsetMin / 60;
+      const totalMin = Math.round(fixHour(adjusted) * 60) % 1440;
+      const hh = String(Math.floor(totalMin / 60)).padStart(2, "0");
+      const mm = String(totalMin % 60).padStart(2, "0");
+      return `${hh}:${mm}`;
+    };
+
+    return {
+      Fajr: toHHMM(fajrH, temkin.Fajr),
+      Sunrise: toHHMM(sunriseH, temkin.Sunrise),
+      Dhuhr: toHHMM(dhuhrH, temkin.Dhuhr),
+      Asr: toHHMM(asrH, temkin.Asr),
+      Maghrib: toHHMM(maghribH, temkin.Maghrib),
+      Isha: toHHMM(ishaH, temkin.Isha)
+    };
+  }
+
+  /* ==========================================================================
+     8. LOCATION LOADERS & DIYANET ID VERIFICATION
+     ========================================================================== */
+  function formatTurkishName(raw) {
+    const s = fixTurkishText(raw).replace(/\s+/g, " ").trim();
+    if (!s) return "";
+    const lower = s.toLocaleLowerCase("tr-TR");
+    return lower.replace(/(^|[\s\-(./])([\p{L}])/gu, (match, separator, letter) =>
+      separator + letter.toLocaleUpperCase("tr-TR")
+    );
+  }
+
+  function formatTurkishForeignLocationName(raw) {
+    // Foreign place names use Latin I/i, not Turkish dotless ı.
+    // Preserve letters such as ş, ç, ö and ü, but normalize stray dotless ı.
+    const s = fixTurkishText(raw).replace(/[İı]/g, "i").replace(/\s+/g, " ").trim();
+    if (!s) return "";
+    const lower = s.toLocaleLowerCase("en-US");
+    return lower.replace(/(^|[\s\-(./])('s-)?([\p{L}]+)/gu, (match, separator, sPrefix, word, offset) => {
+      const prefix = sPrefix || "";
+      let formattedWord;
+      if (!prefix && offset > 0 && LOWER_PARTICLES.has(word)) {
+        formattedWord = word;
+      } else if (word.startsWith("ij") && word.length > 2) {
+        formattedWord = "IJ" + word.slice(2);
+      } else {
+        formattedWord = word.charAt(0).toLocaleUpperCase("tr-TR") + word.slice(1);
+      }
+      return separator + prefix + formattedWord;
+    }).normalize("NFC");
+  }
+
+  function locationNameIdentityKey(raw) {
+    return fixTurkishText(raw)
+      .replace(/[ßẞ]/g, "ss")
+      .replace(/[æÆ]/g, "ae")
+      .replace(/[œŒ]/g, "oe")
+      .replace(/[øØ]/g, "o")
+      .replace(/[łŁ]/g, "l")
+      .replace(/[đĐðÐ]/g, "d")
+      .replace(/[þÞ]/g, "th")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase("und")
+      .replace(/[ıİ]/g, "i")
+      .replace(/[’']/g, "")
+      .replace(/[^\p{L}\p{N}]+/gu, "");
+  }
+
+  const NON_ADMINISTRATIVE_LOCATION_KEYS = new Set([
+    "atlanticocean", "atlantikokyanusu", "atlantikokyanus", "atlantischeoceaan",
+    "oceanatlantique", "atlantischerozean", "oceanoatlantico",
+    "pacificocean", "pasifikokyanusu", "pacifischeoceaan", "groteoceaan",
+    "oceanpacifique", "pazifischerozean", "oceanoacifico",
+    "indianocean", "hintokyanusu", "indischeoceaan", "oceanindien",
+    "indischerozean", "oceanoindico",
+    "arcticocean", "arktikokyanusu", "arktischeoceaan", "noordelijkeijsoceaan",
+    "noordelijkeijszee", "oceanarctique", "arktischerozean",
+    "southernocean", "zuidelijkeoceaan", "antarctischeoceaan", "oceanaustral",
+    "africa", "afrique", "afrika", "asia", "asie", "asien", "azija",
+    "europe", "europa", "northamerica", "southamerica", "oceania", "antarctica"
+  ]);
+
+  function isNonAdministrativeLocationName(...names) {
+    return names.some(name => NON_ADMINISTRATIVE_LOCATION_KEYS.has(locationNameIdentityKey(name)));
+  }
+
+  const COUNTRY_API_NAME_ALIASES = Object.freeze({
+    abd: "US", usa: "US", us: "US", unitedstatesofamerica: "US",
+    uk: "GB", greatbritain: "GB", britain: "GB", unitedkingdom: "GB",
+    hollanda: "NL", holland: "NL", nederland: "NL", netherlands: "NL",
+    turkiye: "TR", turkey: "TR",
+    birlesikarapemirligi: "AE", birlesikarapemirlik: "AE",
+    birlesikarapemirlikleri: "AE", unitedarabemirates: "AE",
+    verenigdearabischeemiraten: "AE", emiratosarabesunidos: "AE",
+    emiratiarabiuniti: "AE", emiratsarabesunis: "AE", uae: "AE", bae: "AE",
+    italya: "IT", italia: "IT", italy: "IT", italie: "IT",
+    zimbabve: "ZW", zimbabwe: "ZW",
+    sarabistan: "SA", suudiarabistan: "SA", saudiarabia: "SA",
+    makedonya: "MK", kuzeymakedonya: "MK",
+    moldavya: "MD", moldova: "MD",
+    saintlucia: "LC", stlucia: "LC",
+    coteivoire: "CI", ivorycoast: "CI",
+    czechrepublic: "CZ", czechia: "CZ",
+    southkorea: "KR", republicofkorea: "KR", korearepublicof: "KR",
+    northkorea: "KP", democraticpeoplesrepublicofkorea: "KP",
+    burma: "MM", myanmar: "MM", swaziland: "SZ", eswatini: "SZ",
+    persia: "IR", iran: "IR"
+  });
+
+  const COUNTRY_ISO_CODES = (
+    "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ " +
+    "CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR " +
+    "GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP " +
+    "KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT " +
+    "MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW " +
+    "SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG " +
+    "UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW"
+  ).split(/\s+/);
+
+  const COUNTRY_NAME_TO_ISO2 = (() => {
+    const names = new Map();
+    const ambiguous = new Set();
+    const locales = ["en", "en-GB", "tr", "nl", "de", "fr", "es", "it", "pt", "ar", "ru", "zh", "ja", "id", "sv", "pl", "uk", "fa"];
+    for (const locale of locales) {
+      let displayNames;
+      try { displayNames = new Intl.DisplayNames([locale], { type: "region" }); }
+      catch (_) { continue; }
+      for (const code of COUNTRY_ISO_CODES) {
+        let label = "";
+        try { label = displayNames.of(code) || ""; } catch (_) {}
+        if (!label || label.toUpperCase() === code) continue;
+        const key = locationNameIdentityKey(label);
+        if (!key || ambiguous.has(key)) continue;
+        const previous = names.get(key);
+        if (previous && previous !== code) {
+          names.delete(key);
+          ambiguous.add(key);
+        } else {
+          names.set(key, code);
+        }
+      }
+    }
+    for (const [alias, code] of Object.entries(COUNTRY_API_NAME_ALIASES)) {
+      names.set(locationNameIdentityKey(alias), code);
+    }
+    return names;
+  })();
+
+  function countryIso2FromName(raw) {
+    const key = locationNameIdentityKey(raw);
+    if (!key) return "";
+    return COUNTRY_API_NAME_ALIASES[key] ||
+      (key.length === 2 && COUNTRY_ISO_CODES.includes(key.toUpperCase()) ? key.toUpperCase() : "") ||
+      COUNTRY_NAME_TO_ISO2.get(key) || "";
+  }
+
+  function countryApiNameKey(raw) {
+    const iso2 = countryIso2FromName(raw);
+    return iso2 ? "country:" + iso2 : locationNameIdentityKey(raw);
+  }
+
+  function canonicalLocationNameKey(raw) {
+    return countryApiNameKey(raw);
+  }
+
+  function collectApiLocationNameAliases(item) {
+    if (!item || typeof item !== "object") return [];
+    const aliases = new Set();
+    const add = value => {
+      if (typeof value !== "string" && typeof value !== "number") return;
+      const name = String(value).replace(/\s+/g, " ").trim();
+      if (name.length >= 2 && name.length <= 120) aliases.add(name);
+    };
+    for (const [key, value] of Object.entries(item)) {
+      if (/^(?:name|title)(?:[_-][a-z]{2,3})?$|^(?:ulkeadi|sehiradi|ilceadi)(?:[_-]?[a-z]{2,3})?$/i.test(key)) add(value);
+    }
+    for (const key of ["names", "translations", "localized_names", "local_names", "name_translations", "nameTranslations"]) {
+      const nested = item[key];
+      if (Array.isArray(nested)) {
+        for (const row of nested) {
+          if (typeof row === "string") add(row);
+          else if (row && typeof row === "object") add(row.name || row.value || row.label);
+        }
+      } else if (nested && typeof nested === "object") {
+        for (const value of Object.values(nested)) {
+          if (typeof value === "string") add(value);
+          else if (value && typeof value === "object") add(value.name || value.value || value.label);
+        }
+      }
+    }
+    return [...aliases].slice(0, 40);
+  }
+
+  function getApiLocationCoordinates(item) {
+    const geo = item?.coordinates || item?.coordinate || item?.location || item?.geo || {};
+    const latRaw = item?.latitude ?? item?.lat ?? item?.Latitude ?? item?.Lat ?? item?.Enlem ??
+      geo?.latitude ?? geo?.lat ?? geo?.Latitude ?? geo?.y;
+    const lngRaw = item?.longitude ?? item?.lng ?? item?.lon ?? item?.Longitude ?? item?.Lon ?? item?.Boylam ??
+      geo?.longitude ?? geo?.lng ?? geo?.lon ?? geo?.Longitude ?? geo?.x;
+    const lat = latRaw !== undefined && latRaw !== null && String(latRaw).trim() !== "" ? Number(latRaw) : NaN;
+    const lng = lngRaw !== undefined && lngRaw !== null && String(lngRaw).trim() !== "" ? Number(lngRaw) : NaN;
+    return Number.isFinite(lat) && lat >= -90 && lat <= 90 &&
+      Number.isFinite(lng) && lng >= -180 && lng <= 180 ? { lat, lng } : {};
+  }
+
+  
+
   function isTurkeyLocationCountry(countryId) {
     const selected = state.selectedCountry;
     if (!selected) return String(countryId || "") === "2";
