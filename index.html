@@ -4587,7 +4587,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
             ? payload.metadata.name : selectedBook.toUpperCase();
           return {
             text: rawText,
-            sourceLanguage: prefix === "tur" ? "tr" : "en",
+            sourceLanguage: prefix === "tur" ? "tr" : prefix === "ara" ? "ar" : "en",
             raw: payload,
             source: title + " #" + selectedNumber,
             ref: prefix + "-" + selectedBook + " #" + selectedNumber,
