@@ -1727,11 +1727,38 @@ const DIYANET_ALL_LOCATIONS = [];
         if (label) return label;
       }
     }
-    for (const key of ["translations", "names", "localized_names", "local_names", "name_translations"]) {
+    for (const key of ["translations", "names", "localized_names", "local_names", "name_translations", "admin_region", "adminRegion", "region", "state", "province", "display_name", "displayName"]) {
       const nested = value[key];
       if (!nested || typeof nested !== "object") continue;
       const label = getImsakiyemExplicitEnglishLabel(nested, depth + 1);
       if (label) return label;
+    }
+    return "";
+  }
+  function getImsakiyemTurkishLabel(value, depth = 0) {
+    if (value === undefined || value === null || depth > 4) return "";
+    if (typeof value === "string" || typeof value === "number") return String(value).trim();
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const label = getImsakiyemTurkishLabel(item, depth + 1);
+        if (label) return label;
+      }
+      return "";
+    }
+    if (typeof value !== "object") return "";
+    for (const key of ["name_tr","nameTr","tr","turkish","name","label","value"]) {
+      const candidate = value[key];
+      if (typeof candidate === "string" || typeof candidate === "number") {
+        const label = String(candidate).trim();
+        if (label) return label;
+      }
+    }
+    for (const key of ["admin_region","adminRegion","region","state","province","display_name","displayName"]) {
+      const candidate = value[key];
+      if (candidate && typeof candidate === "object") {
+        const label = getImsakiyemTurkishLabel(candidate, depth + 1);
+        if (label) return label;
+      }
     }
     return "";
   }
@@ -1760,6 +1787,10 @@ const DIYANET_ALL_LOCATIONS = [];
     };
     const rawTr = kindKeys[kind].map(key => readTurkishField(item?.[key])).find(Boolean) || "";
     const sourceEn = englishKeys.map(key => getImsakiyemExplicitEnglishLabel(item?.[key])).find(Boolean) ||
+      getImsakiyemExplicitEnglishLabel(item?.name) ||
+      getImsakiyemExplicitEnglishLabel(item?.display_name) ||
+      getImsakiyemExplicitEnglishLabel(item?.district) ||
+      getImsakiyemExplicitEnglishLabel(item?.city) ||
       getImsakiyemExplicitEnglishLabel(item?.translations) ||
       getImsakiyemExplicitEnglishLabel(item?.names) || "";
     const displayTr = rawTr || (kind === "country" ? sourceEn : "");
@@ -3100,13 +3131,6 @@ const DIYANET_ALL_LOCATIONS = [];
 
   function makeImsakiyemStateOptions(rawRegions, countryId) {
     const byId = new Map();
-    const readTr = values => {
-      for (const value of values) {
-        const label = getImsakiyemApiLabel(value);
-        if (label) return label;
-      }
-      return "";
-    };
     for (const raw of Array.isArray(rawRegions) ? rawRegions : []) {
       if (!raw) continue;
       const relation = raw && typeof raw === "object" ? (raw.state_id ?? raw.stateId ?? raw.state ?? raw.province ?? raw) : raw;
@@ -3115,16 +3139,21 @@ const DIYANET_ALL_LOCATIONS = [];
         getImsakiyemApiRelationId(raw?._id ?? raw?.id ?? raw?.state_id ?? raw?.stateId);
       const regionValue = raw && typeof raw === "object" ?
         (raw.admin_region_tr ?? raw.adminRegionTr ?? raw.admin_region ?? raw.adminRegion ?? raw.region ?? raw.admin_region_name ?? raw.adminRegionName) : raw;
-      const tr = readTr([relationObject?.name_tr, relationObject?.nameTr, relationObject?.name,
+      const nestedState = raw?.state ?? raw?.province ?? raw?.state_info ?? raw?.stateInfo ?? relationObject;
+      const tr = [
+        nestedState?.name_tr, nestedState?.nameTr, nestedState?.name,
         raw?.state_name_tr, raw?.stateNameTr, raw?.province_name_tr, raw?.provinceNameTr,
-        raw?.name_tr, raw?.nameTr, raw?.state_name, raw?.stateName, raw?.province_name, raw?.provinceName, regionValue]);
-      const en = [relationObject?.name_en, relationObject?.nameEn, relationObject?.english_name,
+        raw?.name_tr, raw?.nameTr, raw?.state_name, raw?.stateName, raw?.province_name, raw?.provinceName,
+        getImsakiyemTurkishLabel(regionValue)
+      ].map(value => getImsakiyemTurkishLabel(value)).find(Boolean) || "";
+      const en = [
+        nestedState, relationObject, raw?.state, raw?.province, raw?.state_info, raw?.stateInfo,
         raw?.state_name_en, raw?.stateNameEn, raw?.province_name_en, raw?.provinceNameEn,
-        raw?.name_en, raw?.nameEn, raw?.english_name, raw?.englishName]
-        .map(getImsakiyemExplicitEnglishLabel).find(Boolean) || "";
-      const displayTr = tr || readTr([regionValue]);
+        raw?.name_en, raw?.nameEn, raw?.english_name, raw?.englishName, regionValue
+      ].map(value => getImsakiyemExplicitEnglishLabel(value)).find(Boolean) || "";
+      const displayTr = tr || getImsakiyemTurkishLabel(regionValue);
       const displayEn = en;
-      const regionLabel = readTr([regionValue]) || displayTr;
+      const regionLabel = getImsakiyemTurkishLabel(regionValue) || displayTr;
       const key = canonicalLocationNameKey(regionLabel || displayTr || (explicitId ? explicitId : ""));
       if (!key || isNonAdministrativeLocationName(displayTr, displayEn, regionLabel)) continue;
       const apiAllRegions = ["tumbolgeler", "allregions", "alleregios"].includes(key);
@@ -3153,15 +3182,18 @@ const DIYANET_ALL_LOCATIONS = [];
       const relation = district?.state_id ?? district?.stateId ?? district?.state ?? district?.province ?? district?.province_id;
       const stateId = getImsakiyemApiRelationId(relation);
       if (!stateId) continue;
-      const relationObject = relation && typeof relation === "object" && !Array.isArray(relation) ? relation : {};
-      const regionValue = district?.admin_region_tr ?? district?.adminRegionTr ?? district?.admin_region ?? district?.adminRegion ?? district?.region ?? district?.state_name ?? district?.stateName;
-      const stateTr = [relationObject.name_tr, relationObject.nameTr, relationObject.name,
-        district?.state_name_tr, district?.stateNameTr, district?.state_name, district?.stateName, regionValue]
-        .map(value => getImsakiyemApiLabel(value)).find(Boolean) || "";
-      const stateEn = [relationObject.name_en, relationObject.nameEn, relationObject.english_name,
-        district?.state_name_en, district?.stateNameEn, district?.province_name_en, district?.provinceNameEn]
-        .map(getImsakiyemExplicitEnglishLabel).find(Boolean) || "";
-      const regionTr = getImsakiyemApiLabel(regionValue) || stateTr;
+      const stateObject = [district?.state_id, district?.stateId, district?.state, district?.province,
+        district?.state_info, district?.stateInfo, district?.province_info].find(value =>
+          value && typeof value === "object" && !Array.isArray(value)) || {};
+      const regionValue = district?.admin_region_tr ?? district?.adminRegionTr ?? district?.admin_region ??
+        district?.adminRegion ?? district?.region ?? district?.state_name ?? district?.stateName;
+      const stateTr = [stateObject, district?.state_name_tr, district?.stateNameTr,
+        district?.state_name, district?.stateName, regionValue]
+        .map(value => getImsakiyemTurkishLabel(value)).find(Boolean) || "";
+      const stateEn = [stateObject, district?.state_name_en, district?.stateNameEn,
+        district?.province_name_en, district?.provinceNameEn, regionValue]
+        .map(value => getImsakiyemExplicitEnglishLabel(value)).find(Boolean) || "";
+      const regionTr = getImsakiyemTurkishLabel(regionValue) || stateTr;
       const countryId = getImsakiyemParentId(district, "country");
       const record = { _id: stateId, id: stateId, state_id: stateId, stateId,
         name: stateTr || regionTr, name_tr: stateTr || regionTr, name_en: stateEn,
@@ -3383,6 +3415,37 @@ const DIYANET_ALL_LOCATIONS = [];
     }
     return state.states;
   }
+  function dedupeImsakiyemDistricts(items) {
+    const byId = new Map();
+    const byName = new Map();
+    for (const item of Array.isArray(items) ? items : []) {
+      if (!item || !item.id) continue;
+      const idKey = String(item.id);
+      const nameKeys = [
+        item.nameEn ? "en:" + canonicalLocationNameKey(item.nameEn) : "",
+        item.nameTr ? "tr:" + canonicalLocationNameKey(item.nameTr) : ""
+      ].filter(key => key.length > 3);
+      let existing = byId.get(idKey);
+      if (!existing) {
+        for (const key of nameKeys) {
+          if (byName.has(key)) { existing = byName.get(key); break; }
+        }
+      }
+      if (existing) {
+        if (!existing.nameEn && item.nameEn) { existing.nameEn = item.nameEn; existing.nameNl = item.nameEn; }
+        if (!existing.nameTr && item.nameTr) { existing.nameTr = item.nameTr; existing.apiName = item.nameTr; }
+        if (!existing.lat && item.lat) existing.lat = item.lat;
+        if (!existing.lng && item.lng) existing.lng = item.lng;
+        if (!existing.tz && item.tz) existing.tz = item.tz;
+        existing.nameAliases = [...new Set([...(existing.nameAliases || []), ...(item.nameAliases || [])])].slice(0, 40);
+        existing.duplicateIds = [...new Set([...(existing.duplicateIds || [String(existing.id)]), idKey])];
+      } else {
+        byId.set(idKey, item);
+        for (const key of nameKeys) if (!byName.has(key)) byName.set(key, item);
+      }
+    }
+    return [...new Set(byId.values())];
+  }
   async function loadDistrictsForState(stateObj, preselectDistrictId = "") {
     const requestId = Number(state._imsakiyemDistrictsRequestId || 0) + 1;
     state._imsakiyemDistrictsRequestId = requestId;
@@ -3442,7 +3505,7 @@ const DIYANET_ALL_LOCATIONS = [];
       byId.set(normalized.id, normalized);
     }
 
-    let parsed = [...byId.values()];
+    let parsed = dedupeImsakiyemDistricts([...byId.values()]);
     if (!parsed.length && !isAllRegions && regionName) {
       let allCountryRows = IMSAKIYEM_COUNTRY_DISTRICT_CACHE.get(countryId);
       if (!allCountryRows) {
@@ -3466,8 +3529,9 @@ const DIYANET_ALL_LOCATIONS = [];
       parsed = [];
       for (const item of localMatches) {
         const normalized = normalizeImsakiyemLocation(item, countryId, "district");
-        if (normalized && !parsed.some(existing => existing.id === normalized.id)) parsed.push(normalized);
+        if (normalized) parsed.push(normalized);
       }
+      parsed = dedupeImsakiyemDistricts(parsed);
     }
 
     if (isStale()) return [];
@@ -3497,7 +3561,7 @@ const DIYANET_ALL_LOCATIONS = [];
       getLocalizedLocationName(a, "state").localeCompare(getLocalizedLocationName(b, "state"), I18N[state.lang].locale, { sensitivity: "base" })
     );
     const missingEnglish = state.lang !== "tr" && state.states.length > languageRecords.length;
-    const unavailableLabel = state.lang === "nl" ? "Geen Engelse regionamen beschikbaar via API" : "No English region names available from API";
+    const unavailableLabel = state.lang === "nl" ? "Sommige regio's ontbreken omdat de API geen Engelse naam heeft." : "Some regions are hidden because the API has no English name for them.";
     const placeholder = `<option value="" disabled selected>${escapeHtml(missingEnglish && !sorted.length ? unavailableLabel : t("selectStateOption"))}</option>`;
     sel.innerHTML = placeholder + sorted.map(item =>
       `<option value="${escapeHtml(item.id)}" ${item.id === curId ? "selected" : ""}>${escapeHtml(getLocalizedLocationName(item, "state"))}</option>`
@@ -3520,7 +3584,7 @@ const DIYANET_ALL_LOCATIONS = [];
       getLocalizedLocationName(a, "district").localeCompare(getLocalizedLocationName(b, "district"), I18N[state.lang].locale, { sensitivity: "base" })
     );
     const missingEnglish = state.lang !== "tr" && state.districts.length > languageRecords.length;
-    const unavailableLabel = state.lang === "nl" ? "Geen Engelse plaatsnamen beschikbaar via API" : "No English city names available from API";
+    const unavailableLabel = state.lang === "nl" ? "Sommige plaatsen zijn verborgen omdat de API geen Engelse naam heeft." : "Some cities are hidden because the API has no English name for them.";
     const placeholder = `<option value="" disabled selected>${escapeHtml(missingEnglish && !sorted.length ? unavailableLabel : t("selectDistrictOption"))}</option>`;
     sel.innerHTML = placeholder + sorted.map(item =>
       `<option value="${escapeHtml(item.id)}" ${item.id === curId ? "selected" : ""}>${escapeHtml(getLocalizedLocationName(item, "district"))}</option>`
