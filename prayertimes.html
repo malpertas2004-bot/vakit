@@ -3145,6 +3145,8 @@ const DIYANET_ALL_LOCATIONS = [];
       const regionValue = raw && typeof raw === "object" ?
         (raw.admin_region_tr ?? raw.adminRegionTr ?? raw.admin_region ?? raw.adminRegion ?? raw.region ?? raw.admin_region_name ?? raw.adminRegionName) : raw;
       const nestedState = raw?.state ?? raw?.province ?? raw?.state_info ?? raw?.stateInfo ?? relationObject;
+      const nestedStateObject = [raw?.state, raw?.province, raw?.state_info, raw?.stateInfo, relationObject]
+        .find(value => value && typeof value === "object" && !Array.isArray(value)) || null;
       const tr = [
         nestedState?.name_tr, nestedState?.nameTr, nestedState?.name,
         raw?.state_name_tr, raw?.stateNameTr, raw?.province_name_tr, raw?.provinceNameTr,
@@ -3152,10 +3154,10 @@ const DIYANET_ALL_LOCATIONS = [];
         getImsakiyemTurkishLabel(regionValue)
       ].map(value => getImsakiyemTurkishLabel(value)).find(Boolean) || "";
       const en = [
-        nestedState, relationObject, raw?.state, raw?.province, raw?.state_info, raw?.stateInfo,
+        getImsakiyemEnglishObjectLabel(nestedStateObject),
         raw?.state_name_en, raw?.stateNameEn, raw?.province_name_en, raw?.provinceNameEn,
         raw?.name_en, raw?.nameEn, raw?.english_name, raw?.englishName, getImsakiyemEnglishObjectLabel(regionValue)
-      ].map(value => getImsakiyemExplicitEnglishLabel(value)).find(Boolean) || "";
+      ].map(value => typeof value === "string" ? value.trim() : getImsakiyemEnglishObjectLabel(value)).find(Boolean) || "";
       const displayTr = tr || getImsakiyemTurkishLabel(regionValue);
       const displayEn = en;
       const regionLabel = getImsakiyemTurkishLabel(regionValue) || displayTr;
