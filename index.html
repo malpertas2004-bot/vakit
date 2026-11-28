@@ -814,7 +814,7 @@ details.nav-item > summary:hover{background:#163b30}
 <span id="hadithProviderCredit" class="provider-credit" style="display:none"></span>
 
         <span class="badge" id="hadithTimerBadge">15:00</span>
-        <button type="button" class="small-btn" id="refreshHadithBtn">Yeni Hadis</button>
+        <button type="button" class="small-btn" id="refreshHadithBtn">Yeni</button>
       </div>
     </div>
     <div class="quote-box" aria-live="polite">
@@ -837,6 +837,7 @@ details.nav-item > summary:hover{background:#163b30}
     </div>
     <div class="api-info" aria-live="polite">
       <div class="api-row"><span class="api-key" id="lblHadithProvider">Hadis kaynağı:</span><span class="api-val" id="hadithApiProvider">-</span></div>
+      <div class="api-row"><span class="api-key" id="lblHadithSources">Hadis API listesi:</span><span class="api-val">UmmahAPI · Random Hadith API · Sahih al-Bukhari API · HadeethEnc</span></div>
       <div class="api-row"><span class="api-key" id="lblHadithStatus">Durum:</span><span class="api-val warn" id="hadithApiStatus">Hazırlanıyor</span></div>
       <div class="api-row"><span class="api-key" id="lblHadithRef">Hadis / Dil:</span><span class="api-val" id="hadithApiRef">-</span></div>
       <div class="api-row"><span class="api-key" id="lblHadithUpdated">Son güncelleme:</span><span class="api-val" id="hadithApiUpdated">-</span></div>
@@ -851,7 +852,7 @@ details.nav-item > summary:hover{background:#163b30}
         <span class="badge lang-pill" id="quranLangBadge">Türkçe (TR)</span>
 
         <span class="badge" id="quranTimerBadge">15:00</span>
-        <button type="button" class="small-btn" id="refreshQuranBtn">Yeni Ayet</button>
+        <button type="button" class="small-btn" id="refreshQuranBtn">Yeni</button>
       </div>
     </div>
     <div class="quote-box" aria-live="polite">
@@ -873,7 +874,8 @@ details.nav-item > summary:hover{background:#163b30}
       <div class="quote-source" id="quranSource">-</div>
     </div>
     <div class="api-info" aria-live="polite">
-      <div class="api-row"><span class="api-key" id="lblQuranProvider">Meal / tercüme kaynağı:</span><span class="api-val" id="quranApiProvider">-</span></div>
+      <div class="api-row"><span class="api-key" id="lblQuranProvider">Kur’an API kaynağı:</span><span class="api-val" id="quranApiProvider">-</span></div>
+      <div class="api-row"><span class="api-key" id="lblQuranSources">Kur’an API listesi:</span><span class="api-val">UmmahAPI · Telawa · AyahQuran · The Quran Project · Surah.pk</span></div>
       <div class="api-row"><span class="api-key" id="lblQuranStatus">Durum:</span><span class="api-val warn" id="quranApiStatus">Hazırlanıyor</span></div>
       <div class="api-row"><span class="api-key" id="lblQuranRef">Sure / Ayet / Dil:</span><span class="api-val" id="quranApiRef">-</span></div>
       <div class="api-row"><span class="api-key" id="lblQuranUpdated">Son güncelleme:</span><span class="api-val" id="quranApiUpdated">-</span></div>
@@ -1245,19 +1247,21 @@ details.nav-item > summary:hover{background:#163b30}
       translationReady: "Çeviri hazır.",
       translationFailed: "Çeviri yapılamadı. Yeniden deneyin.",
       translationMissing: "Çevrilecek orijinal metin bulunamadı.",
-      refreshHadithBtn: "Yeni Hadis",
+      refreshHadithBtn: "Yeni",
       hadithPlaceholder: "Rastgele hadis hazırlanıyor…",
       hadithFetching: "API kaynağından hadis alınıyor…",
-      hadithFetchErr: "Canlı API bağlantı hatası ({msg}). Lütfen “Yeni Hadis” düğmesine basın.",
-      lblHadithProvider: "Hadis kaynağı:",
+      hadithFetchErr: "Canlı API bağlantı hatası ({msg}). Lütfen “Yeni” düğmesine basın.",
+      lblHadithSources: "Hadis API listesi:",
+      lblQuranSources: "Kur’an API listesi:",
+      lblHadithProvider: "Hadis kaynağı:"
       lblHadithStatus: "Durum & Gecikme:",
       lblHadithRef: "Hadis kaydı / kaynak dili:",
       lblHadithUpdated: "Son Güncelleme:",
       quranCardTitle: "Kur’an-ı Kerim",
-      refreshQuranBtn: "Yeni Ayet",
+      refreshQuranBtn: "Yeni",
       quranPlaceholder: "Rastgele bir Kur’an ayeti hazırlanıyor…",
       quranFetching: "API kaynağından rastgele Kur’an ayeti alınıyor…",
-      quranFetchErr: "Açık Kur’an tercüme kaynağına bağlanılamadı ({msg}). Lütfen “Yeni Ayet” ile tekrar deneyin.",
+      quranFetchErr: "Açık Kur’an tercüme kaynağına bağlanılamadı ({msg}). Lütfen “Yeni” ile tekrar deneyin.",
       lblQuranProvider: "Kur’an API kaynağı:",
       lblQuranStatus: "Durum & Gecikme:",
       lblQuranRef: "Sure / Ayet / Kaynak dili:",
@@ -1396,19 +1400,21 @@ details.nav-item > summary:hover{background:#163b30}
       translationReady: "Translation ready.",
       translationFailed: "Translation failed. Please try again.",
       translationMissing: "No original text is available to translate.",
-      refreshHadithBtn: "New Hadith",
+      refreshHadithBtn: "New",
       hadithPlaceholder: "A random hadith is being prepared…",
       hadithFetching: "Fetching a hadith from the API source…",
-      hadithFetchErr: "Live API connection error ({msg}). Please click “New Hadith” again.",
-      lblHadithProvider: "Hadith source:",
+      hadithFetchErr: "Live API connection error ({msg}). Please click “New” again.",
+      lblHadithSources: "Hadith API list:",
+      lblQuranSources: "Quran API list:",
+      lblHadithProvider: "Hadith source:"
       lblHadithStatus: "Status & Latency:",
       lblHadithRef: "Hadith record / source language:",
       lblHadithUpdated: "Last Updated:",
       quranCardTitle: "The Holy Quran",
-      refreshQuranBtn: "New Verse",
+      refreshQuranBtn: "New",
       quranPlaceholder: "Preparing a random Quran verse…",
       quranFetching: "Fetching a random Quran verse from the API source…",
-      quranFetchErr: "The open Quran translation source could not be reached ({msg}). Try “New Verse” again.",
+      quranFetchErr: "The open Quran translation source could not be reached ({msg}). Try “New” again.",
       lblQuranProvider: "Quran API source:",
       lblQuranStatus: "Status & Latency:",
       lblQuranRef: "Surah / Verse / Source language:",
@@ -1547,11 +1553,13 @@ details.nav-item > summary:hover{background:#163b30}
       translationReady: "Vertaling gereed.",
       translationFailed: "Vertalen is mislukt. Probeer het opnieuw.",
       translationMissing: "Geen originele tekst beschikbaar om te vertalen.",
-      refreshHadithBtn: "Nieuwe Hadith",
+      refreshHadithBtn: "Nieuw",
       hadithPlaceholder: "Een willekeurige hadith wordt voorbereid…",
       hadithFetching: "Hadith ophalen van de API-bron…",
-      hadithFetchErr: "Live API-verbindingsfout ({msg}). Klik opnieuw op “Nieuwe Hadith”.",
-      lblHadithProvider: "Hadithbron:",
+      hadithFetchErr: "Live API-verbindingsfout ({msg}). Klik opnieuw op “Nieuw”.",
+      lblHadithSources: "Hadith-API-lijst:",
+      lblQuranSources: "Koran-API-lijst:",
+      lblHadithProvider: "Hadithbron:"
       lblHadithStatus: "Status & Latentie:",
       lblHadithRef: "Hadithrecord / brontaal:",
       lblHadithUpdated: "Laatst bijgewerkt:",
@@ -1559,7 +1567,7 @@ details.nav-item > summary:hover{background:#163b30}
       refreshQuranBtn: "Nieuwe Dua",
       quranPlaceholder: "Een willekeurig Koranvers wordt voorbereid…",
       quranFetching: "Een willekeurig Koranvers ophalen van de API-bron…",
-      quranFetchErr: "De open Koranvertaling kon niet worden bereikt ({msg}). Probeer opnieuw met “Nieuw vers”.",
+      quranFetchErr: "De open Koranvertaling kon niet worden bereikt ({msg}). Probeer opnieuw met “Nieuw”.",
       lblQuranProvider: "Koran-API-bron:",
       lblQuranStatus: "Status & Latentie:",
       lblQuranRef: "Soera / Vers / Brontaal:",
@@ -1682,17 +1690,17 @@ const DIYANET_ALL_LOCATIONS = [];
     return matches.length === 1 ? matches[0] : null;
   }
   function normalizeImsakiyemLocation(item, countryId, kind = "district") {
-    // The documented country record uses _id as its own identity.
-    // country_id on state/district records is the parent-country relation.
-    const idValue = kind === "country"
-      ? (item?._id ?? item?.id ?? item?.countryId ?? item?.country_id)
-      : (item?._id ?? item?.id ?? item?.[kind + "Id"] ?? item?.[kind + "_id"]);
-    const id = String(idValue ?? "").trim();
+    const id = String(
+      item?._id ?? item?.id ??
+      item?.[kind + "Id"] ?? item?.[kind + "_id"] ??
+      (kind === "country" ? item?.countryId ?? item?.country_id : "") ??
+      ""
+    ).trim();
 
     const kindKeys = {
-      country: ["name_tr", "nameTr", "name", "country_name", "countryName", "country", "UlkeAdi", "label", "title", "value"],
-      state: ["name_tr", "nameTr", "name", "state_name", "stateName", "province_name", "provinceName", "admin_region", "adminRegion", "region", "label", "title", "value"],
-      district: ["name_tr", "nameTr", "name", "district_name", "districtName", "district", "city_name", "cityName", "IlceAdi", "display_name", "displayName", "label", "title", "value"]
+      country: ["country_name", "countryName", "country", "UlkeAdi", "name", "name_tr", "nameTr", "label", "title", "value"],
+      state: ["admin_region", "adminRegion", "region", "state_name", "stateName", "province_name", "provinceName", "name", "name_tr", "nameTr", "label", "title", "value"],
+      district: ["display_name", "displayName", "district_name", "districtName", "district", "city_name", "cityName", "IlceAdi", "name", "name_tr", "nameTr", "label", "title", "value"]
     };
     const englishKeys = [
       kind + "_name_en", kind + "NameEn", kind + "_en", kind + "En",
@@ -1725,9 +1733,7 @@ const DIYANET_ALL_LOCATIONS = [];
 
     const sourceKeys = kindKeys[kind] || kindKeys.district;
     const rawTr = firstLabel(sourceKeys, "tr") || firstLabel(englishKeys, "tr");
-    // Never manufacture an English label from the Turkish "name" field.
-    // English/Dutch selectors intentionally use the API's explicit name_en.
-    const rawEn = firstLabel(englishKeys, "en");
+    const rawEn = firstLabel(englishKeys, "en") || firstLabel(sourceKeys, "en") || rawTr;
     const displayTr = rawTr || rawEn;
     const displayEn = rawEn || rawTr;
     if (!id || (!displayTr && !displayEn) ||
@@ -1758,8 +1764,8 @@ const DIYANET_ALL_LOCATIONS = [];
       ...(stateRelationId ? { stateId: stateRelationId } : {}),
       apiName: displayTr,
       nameTr: displayTr,
-      nameEn: rawEn,
-      nameNl: rawEn,
+      nameEn: displayEn,
+      nameNl: displayEn,
       nameAliases: [...new Set([displayTr, displayEn, ...collectApiLocationNameAliases(item)].filter(Boolean))],
       sourceNameLang: rawEn ? (rawTr ? "tr/en" : "en") : "tr",
       adminRegion,
@@ -2012,21 +2018,20 @@ const DIYANET_ALL_LOCATIONS = [];
     return matches.length === 1 ? matches[0] : null;
   }
 
-    function getLocalizedLocationName(obj) {
+  function getLocalizedLocationName(obj) {
     if (!obj) return "";
     const isImsakiyem = obj.catalogSource === "imsakiyem" ||
       Object.prototype.hasOwnProperty.call(obj.sourceIds || {}, "imsakiyem");
     if (isImsakiyem) {
-      // Country names always use the API's Turkish "name" field, regardless
-      // of the interface language. States and districts use "name_en" in
-      // English and Dutch interfaces; Turkish keeps the API's Turkish name.
+      // Only country labels are fixed to the API's Turkish "name" field.
+      // Keep the previous state/city localization behavior unchanged.
       if (obj.locationKind === "country") {
-        return String(obj.nameTr || obj.apiName || obj.name || "");
+        return String(obj.nameTr || obj.apiName || obj.name || obj.nameEn || obj.nameNl || "");
       }
-      if (state.lang === "tr") {
-        return String(obj.nameTr || obj.apiName || obj.name || obj.nameEn || "");
-      }
-      return String(obj.nameEn || obj.nameNl || "");
+      const preferred = state.lang === "tr"
+        ? (obj.nameTr || obj.apiName || obj.name || obj.nameEn || obj.nameNl)
+        : (obj.nameEn || obj.apiName || obj.name || obj.nameTr || obj.nameNl);
+      return String(preferred || "");
     }
     return String(obj.apiName || obj.name || obj.nameTr || obj.nameEn || obj.nameNl || "");
   }
@@ -3061,55 +3066,33 @@ const DIYANET_ALL_LOCATIONS = [];
     return [];
   }
 
-    function makeImsakiyemStateOptions(rawRegions, countryId) {
+  function makeImsakiyemStateOptions(rawRegions, countryId) {
     const byName = new Map();
-    const readLabel = (value, language) => {
-      if (value === undefined || value === null) return "";
-      if (typeof value === "string" || typeof value === "number") return String(value).trim();
-      if (typeof value !== "object" || Array.isArray(value)) return "";
-      const keys = language === "en"
-        ? ["name_en", "nameEn", "en", "english", "english_name", "englishName", "label_en", "labelEn", "title_en", "titleEn", "name", "label", "value"]
-        : ["name_tr", "nameTr", "tr", "turkish", "name", "label", "value"];
-      for (const key of keys) {
-        const label = readLabel(value[key], language);
-        if (label) return label;
-      }
-      return "";
-    };
-
     for (const raw of Array.isArray(rawRegions) ? rawRegions : []) {
-      const tr = raw && typeof raw === "object"
-        ? (readLabel(raw.name_tr ?? raw.nameTr ?? raw.name ?? raw.admin_region ?? raw.adminRegion ?? raw.region, "tr") ||
-           readLabel(raw, "tr"))
-        : readLabel(raw, "tr");
-      const en = raw && typeof raw === "object"
-        ? (readLabel(raw.name_en ?? raw.nameEn ?? raw.english_name ?? raw.englishName ??
-            raw.label_en ?? raw.labelEn ?? raw.admin_region_en ?? raw.adminRegionEn ?? raw.region_en, "en") ||
-           readLabel(raw.admin_region ?? raw.adminRegion ?? raw.region, "en"))
-        : "";
-
-      const label = en || tr;
-      const key = canonicalLocationNameKey(label || tr);
-      if (!key || isNonAdministrativeLocationName(label || tr, label || tr) || byName.has(key)) continue;
+      const label = getImsakiyemApiLabel(raw);
+      const key = canonicalLocationNameKey(label);
+      if (!key || isNonAdministrativeLocationName(label, label) || byName.has(key)) continue;
 
       const explicitId = raw && typeof raw === "object"
-        ? String(raw.state_id ?? raw.stateId ?? raw._id ?? raw.id ?? "").trim()
+        ? String(raw.stateId ?? raw.state_id ?? raw._id ?? raw.id ?? "").trim()
         : "";
-      const rawRegion = raw && typeof raw === "object"
-        ? (raw.admin_region ?? raw.adminRegion ?? raw.region)
-        : raw;
-      const adminRegion = getImsakiyemApiLabel(rawRegion) || tr || label;
+      const tr = raw && typeof raw === "object"
+        ? (getImsakiyemApiLabel(raw.name_tr ?? raw.nameTr ?? raw.name ?? raw.admin_region ?? raw.region) || label)
+        : label;
+      const en = raw && typeof raw === "object"
+        ? (getImsakiyemApiLabel(raw.name_en ?? raw.nameEn ?? raw.english_name ?? raw.label_en) || tr)
+        : label;
       const optionId = explicitId || ("region:" + key);
       byName.set(key, {
         id: optionId,
         countryId: String(countryId),
         ...(explicitId ? { stateId: explicitId, sourceIds: { imsakiyem: explicitId } } : { sourceIds: {} }),
-        apiName: tr || label,
-        nameTr: tr || label,
-        nameEn: en,
-        nameNl: en,
-        nameAliases: [...new Set([tr, en, label].filter(Boolean))],
-        adminRegion,
+        apiName: tr,
+        nameTr: tr,
+        nameEn: en || tr,
+        nameNl: en || tr,
+        nameAliases: [...new Set([tr, en].filter(Boolean))],
+        adminRegion: label,
         isAllRegions: false,
         locationKind: "state",
         catalogSource: "imsakiyem",
@@ -3119,7 +3102,6 @@ const DIYANET_ALL_LOCATIONS = [];
     return [...byName.values()];
   }
 
-  
   function makeImsakiyemAllRegionsOption(countryId) {
     const tr = "Tüm bölgeler";
     const en = "All regions";
@@ -3326,26 +3308,11 @@ const DIYANET_ALL_LOCATIONS = [];
         for (const district of countryDistricts) {
           const parentCountryId = getImsakiyemParentId(district, "country");
           if (parentCountryId && parentCountryId !== countryId) continue;
-          const regionRaw = district?.admin_region ?? district?.adminRegion ?? district?.region;
-          const regionTr = getImsakiyemApiLabel(
-            district?.state_name ?? district?.stateName ?? district?.province_name ?? regionRaw
-          );
-          const regionEn = getImsakiyemApiLabel(
-            district?.state_name_en ?? district?.stateNameEn ?? district?.province_name_en ??
-            district?.admin_region_en ?? district?.adminRegionEn ??
-            (regionRaw && typeof regionRaw === "object" ? (regionRaw.name_en ?? regionRaw.nameEn ?? regionRaw.en) : null) ??
-            regionRaw
-          );
-          const stateId = getImsakiyemParentId(district, "state");
-          const key = stateId || canonicalLocationNameKey(regionEn || regionTr);
+          const region = getImsakiyemApiLabel(district?.admin_region ?? district?.adminRegion ?? district?.region);
+          const key = canonicalLocationNameKey(region);
           if (!key || seen.has(key)) continue;
           seen.add(key);
-          derived.push({
-            ...(stateId ? { _id: stateId, state_id: stateId } : {}),
-            name: regionTr || regionEn,
-            name_en: regionEn,
-            admin_region: regionRaw
-          });
+          derived.push(region);
         }
         states = makeImsakiyemStateOptions(derived, countryId);
       } catch (error) {
@@ -4950,7 +4917,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     } catch (error) {
       if (signal.aborted) return;
       const message = state.lang === "tr"
-        ? "Açık hadis API kaynaklarından bir kayıt alınamadı. “Yeni Hadis” ile tekrar deneyin."
+        ? "Açık hadis API kaynaklarından bir kayıt alınamadı. “Yeni” ile tekrar deneyin."
         : state.lang === "nl"
           ? "Er kon geen hadith uit de open API-bronnen worden opgehaald. Probeer opnieuw."
           : "No hadith could be fetched from the open API sources. Please try again.";
@@ -5371,7 +5338,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     } catch (error) {
       if (signal.aborted) return;
       const message = state.lang === "tr"
-        ? "Açık Kur’an API kaynaklarından ayet alınamadı. “Yeni Ayet” ile tekrar deneyin."
+        ? "Açık Kur’an API kaynaklarından ayet alınamadı. “Yeni” ile tekrar deneyin."
         : state.lang === "nl"
           ? "Er kon geen Koranvers uit de open API-bronnen worden opgehaald. Probeer opnieuw."
           : "No Quran verse could be fetched from the open API sources. Please try again.";
