@@ -1914,13 +1914,18 @@ const DIYANET_ALL_LOCATIONS = [];
     return [];
   }
 
-  function getImsakiyemApiLabel(value) {
-    if (value === undefined || value === null) return "";
+  function getImsakiyemApiLabel(value, depth = 0) {
+    if (value === undefined || value === null || depth > 4) return "";
     if (typeof value === "string" || typeof value === "number") return String(value).trim();
-    if (typeof value !== "object") return "";
-    return String(value.admin_region ?? value.adminRegion ?? value.region ??
-      value.name ?? value.name_tr ?? value.nameTr ?? value.name_en ??
-      value.nameEn ?? value.label ?? value.value ?? value.tr ?? value.en ?? "").trim();
+    if (typeof value !== "object" || Array.isArray(value)) return "";
+    const keys = ["admin_region","adminRegion","region","name_tr","nameTr",
+      "name_en","nameEn","name","label","value","tr","en","title"];
+    for (const key of keys) {
+      if (value[key] === undefined || value[key] === null) continue;
+      const label = getImsakiyemApiLabel(value[key], depth + 1);
+      if (label) return label;
+    }
+    return "";
   }
 
   function getImsakiyemApiRelationId(value) {
@@ -1968,11 +1973,14 @@ const DIYANET_ALL_LOCATIONS = [];
             ...item,
             name: item.name ?? item.name_tr ?? item.nameTr ?? name
           }));
-          return entries.map(([name, item]) =>
-            typeof item === "string" && item.trim()
-              ? { name, name_en: item.trim() }
-              : name
-          );
+          return entries.map(([name, item]) => {
+            if (typeof item === "string" && item.trim()) {
+              return /^\d+$/.test(name)
+                ? { id: name, name: item.trim(), name_en: item.trim() }
+                : { name, name_en: item.trim() };
+            }
+            return name;
+          });
         }
       }
     }
@@ -1990,10 +1998,10 @@ const DIYANET_ALL_LOCATIONS = [];
         ? String(raw.stateId ?? raw.state_id ?? raw._id ?? raw.id ?? "").trim()
         : "";
       const tr = raw && typeof raw === "object"
-        ? String(raw.name_tr ?? raw.nameTr ?? raw.name ?? raw.admin_region ?? raw.region ?? label).trim()
+        ? (getImsakiyemApiLabel(raw.name_tr ?? raw.nameTr ?? raw.name ?? raw.admin_region ?? raw.region) || label)
         : label;
       const en = raw && typeof raw === "object"
-        ? String(raw.name_en ?? raw.nameEn ?? raw.english_name ?? raw.label_en ?? tr).trim()
+        ? (getImsakiyemApiLabel(raw.name_en ?? raw.nameEn ?? raw.english_name ?? raw.label_en) || tr)
         : label;
       const optionId = explicitId || ("region:" + key);
       byName.set(key, {
