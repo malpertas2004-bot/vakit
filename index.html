@@ -3118,6 +3118,7 @@ const DIYANET_ALL_LOCATIONS = [];
       const regionLabel = apiRegion || displayTr;
       const key = canonicalLocationNameKey(regionLabel || displayTr || displayEn);
       if (!key || isNonAdministrativeLocationName(displayTr, displayEn, regionLabel)) continue;
+      const apiAllRegions = ["tumbolgeler", "allregions", "alleregios"].includes(key);
       const identity = explicitId ? "id:" + explicitId : "region:" + key;
       if (byIdentity.has(identity)) {
         const previous = byIdentity.get(identity);
@@ -3133,7 +3134,7 @@ const DIYANET_ALL_LOCATIONS = [];
         sourceIds: explicitId ? { imsakiyem: explicitId } : {},
         apiName: displayTr, nameTr: displayTr, nameEn: displayEn, nameNl: displayEn,
         nameAliases: [...new Set([displayTr, displayEn, regionLabel].filter(Boolean))],
-        adminRegion: regionLabel, isAllRegions: false, locationKind: "state",
+        adminRegion: regionLabel, isAllRegions: apiAllRegions, locationKind: "state",
         catalogSource: "imsakiyem", displayNames: {}
       });
     }
@@ -3331,7 +3332,12 @@ const DIYANET_ALL_LOCATIONS = [];
       ]));
       for (const candidate of fromDistricts) {
         const key = candidate.stateId ? "id:" + candidate.stateId : "region:" + canonicalLocationNameKey(candidate.adminRegion);
-        const existing = byId.get(key);
+        const candidateRegionKey = canonicalLocationNameKey(candidate.adminRegion || candidate.nameTr);
+        const existing = byId.get(key) || [...byId.values()].find(item => {
+          if (item.stateId && candidate.stateId) return false;
+          const itemRegionKey = canonicalLocationNameKey(item.adminRegion || item.nameTr);
+          return itemRegionKey && itemRegionKey === candidateRegionKey;
+        });
         if (!existing) byId.set(key, candidate);
         else {
           if ((!existing.nameEn || existing.nameEn === existing.nameTr) && candidate.nameEn && candidate.nameEn !== candidate.nameTr) {
@@ -3344,7 +3350,7 @@ const DIYANET_ALL_LOCATIONS = [];
           }
         }
       }
-      states = [...byId.values()];
+      states = [...new Set(byId.values())];
     }
     if (isStale()) return [];
     state.states = states;
