@@ -2918,14 +2918,20 @@ const DIYANET_ALL_LOCATIONS = [];
     const mapped = [];
     for (const [key, entry] of entries) {
       if (["count", "total", "total_count", "district_count", "districts_count", "meta", "version"].includes(key.toLowerCase())) continue;
-      const entryLabel = getImsakiyemLabel(entry);
+      const entryIsObject = entry && typeof entry === "object" && !Array.isArray(entry);
+      const entryLabel = entryIsObject ? getImsakiyemLabel(entry) : "";
       if (entryLabel) {
         mapped.push(entry);
-      } else if (typeof entry === "number" || typeof entry === "boolean" ||
-                 (entry && typeof entry === "object" && !Array.isArray(entry))) {
+      } else if (typeof entry === "number" || typeof entry === "boolean" || entryIsObject || Array.isArray(entry)) {
         if (!keyLooksLikeId(key)) mapped.push({ name: key });
-      } else if (typeof entry === "string") {
-        mapped.push({ name: keyLooksLikeId(key) ? entry : keyLooksLikeId(entry) ? key : key });
+      } else if (typeof entry === "string" && entry.trim()) {
+        if (keyLooksLikeId(key)) {
+          mapped.push({ name: entry });
+        } else if (keyLooksLikeId(entry)) {
+          mapped.push({ name: key });
+        } else {
+          mapped.push({ name: key });
+        }
       }
     }
     return mapped;
