@@ -2736,22 +2736,29 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
 
     for (const candidate of candidates) {
       if (!Array.isArray(candidate)) continue;
+
+      const prayerEntryList = candidate.some(item => {
+        if (!item || typeof item !== "object") return false;
+        const key = item.key ?? item.name ?? item.name_tr ?? item.name_en ??
+          item.label ?? item.prayer ?? item.prayerName ?? item.prayer_name ??
+          item.prayerNameEn ?? item.vakit ?? item.type ?? item.slug ?? item.code ?? "";
+        return prayerKeys.has(asciiFoldKey(key)) ||
+          ["imsak","fajr","gunes","sunrise","ogle","dhuhr","ikindi","asr","aksam","maghrib","yatsi","isha"]
+            .some(field => item[field] !== undefined && item[field] !== null && item[field] !== "");
+      });
+      if (prayerEntryList) {
+        if (candidate === data && Array.isArray(data)) {
+          return { times: candidate, hijri_date: candidate[0]?.hijri_date ?? candidate[0]?.hijriDate ?? "" };
+        }
+        return { ...data, times: candidate };
+      }
+
       const dated = candidate.find(item => {
         if (!item || typeof item !== "object") return false;
         const value = dateFields.map(key => item[key]).find(Boolean);
         return value && String(value).slice(0, 10) === isoDate;
       });
       if (dated) return dated;
-
-      const prayerEntryList = candidate.some(item => {
-        if (!item || typeof item !== "object") return false;
-        const key = item.key ?? item.name ?? item.prayer ?? item.prayer_name ??
-          item.vakit ?? item.type ?? item.slug ?? item.code ?? "";
-        return prayerKeys.has(asciiFoldKey(key)) ||
-          ["imsak","fajr","gunes","sunrise","ogle","dhuhr","ikindi","asr","aksam","maghrib","yatsi","isha"]
-            .some(field => item[field] !== undefined && item[field] !== null && item[field] !== "");
-      });
-      if (prayerEntryList) return data;
 
       const hasDate = candidate.some(item =>
         item && typeof item === "object" &&
@@ -2772,11 +2779,15 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
         for (const alias of aliases) {
           if (row[alias] !== undefined && row[alias] !== null && row[alias] !== "") return row[alias];
         }
-        const key = row.key ?? row.name ?? row.prayer ?? row.prayer_name ??
-          row.vakit ?? row.type ?? row.slug ?? row.code ?? "";
+        const key = row.key ?? row.name ?? row.name_tr ?? row.name_en ??
+          row.label ?? row.prayer ?? row.prayerName ?? row.prayer_name ??
+          row.prayerNameEn ?? row.vakit ?? row.type ?? row.slug ?? row.code ?? "";
         if (wanted.has(asciiFoldKey(key))) {
-          return row.time ?? row.value ?? row.start ?? row.time_value ??
+          const raw = row.time ?? row.value ?? row.start ?? row.time_value ??
             row.prayer_time ?? row.saat ?? row.vakit_saati ?? "";
+          return raw && typeof raw === "object"
+            ? (raw.time ?? raw.value ?? raw.start ?? raw.formatted ?? "")
+            : raw;
         }
       }
       return "";
