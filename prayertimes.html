@@ -1707,98 +1707,88 @@ const DIYANET_ALL_LOCATIONS = [];
     ].map(canonicalLocationNameKey).some(key => previousKeys.has(key)));
     return matches.length === 1 ? matches[0] : null;
   }
-  function normalizeImsakiyemLocation(item, countryId, kind = "district") {
-    const id = String(
-      item?._id ?? item?.id ??
-      item?.[kind + "Id"] ?? item?.[kind + "_id"] ??
-      (kind === "country" ? item?.countryId ?? item?.country_id : "") ??
-      ""
-    ).trim();
-
-    const kindKeys = {
-      country: ["name", "name_tr", "nameTr", "country_name", "countryName", "country", "UlkeAdi", "label", "title", "value"],
-      state: ["name", "name_tr", "nameTr", "admin_region", "adminRegion", "region", "state_name", "stateName", "province_name", "provinceName", "label", "title", "value"],
-      district: ["name", "name_tr", "nameTr", "display_name", "displayName", "district_name", "districtName", "district", "city_name", "cityName", "IlceAdi", "label", "title", "value"]
-    };
-    const englishKeys = [
-      kind + "_name_en", kind + "NameEn", kind + "_en", kind + "En",
-      "name_en", "nameEn", "display_name_en", "displayNameEn",
-      "english_name", "englishName", "label_en", "labelEn",
-      "title_en", "titleEn", "NameEn", "EnglishName"
-    ];
-    const getFieldLabel = (value, language = "tr") => {
-      if (value === undefined || value === null) return "";
-      if (typeof value === "string" || typeof value === "number") return String(value).trim();
-      if (typeof value !== "object") return "";
-      const candidates = language === "en"
-        ? [value.name_en, value.nameEn, value.en, value.english, value.english_name,
-           value.label_en, value.labelEn, value.title_en, value.titleEn,
-           value.name, value.label, value.value, value.tr, value.turkish]
-        : [value.name_tr, value.nameTr, value.tr, value.turkish,
-           value.name, value.label, value.value, value.en, value.english];
-      const found = candidates.find(entry =>
-        (typeof entry === "string" || typeof entry === "number") && String(entry).trim()
-      );
-      return found == null ? "" : String(found).trim();
-    };
-    const firstLabel = (keys, language = "tr") => {
-      for (const key of keys) {
-        const label = getFieldLabel(item?.[key], language);
+  function getImsakiyemExplicitEnglishLabel(value, depth = 0) {
+    if (value === undefined || value === null || depth > 4) return "";
+    if (typeof value === "string" || typeof value === "number") return String(value).trim();
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const label = getImsakiyemExplicitEnglishLabel(item, depth + 1);
         if (label) return label;
       }
       return "";
+    }
+    if (typeof value !== "object") return "";
+    const keys = ["name_en", "nameEn", "en", "english", "english_name", "englishName",
+      "label_en", "labelEn", "title_en", "titleEn", "display_name_en", "displayNameEn"];
+    for (const key of keys) {
+      const candidate = value[key];
+      if (typeof candidate === "string" || typeof candidate === "number") {
+        const label = String(candidate).trim();
+        if (label) return label;
+      }
+    }
+    for (const key of ["translations", "names", "localized_names", "local_names", "name_translations"]) {
+      const nested = value[key];
+      if (!nested || typeof nested !== "object") continue;
+      const label = getImsakiyemExplicitEnglishLabel(nested, depth + 1);
+      if (label) return label;
+    }
+    return "";
+  }
+  function normalizeImsakiyemLocation(item, countryId, kind = "district") {
+    const id = String(item?._id ?? item?.id ?? item?.[kind + "Id"] ?? item?.[kind + "_id"] ??
+      (kind === "country" ? item?.countryId ?? item?.country_id : "") ?? "").trim();
+    const kindKeys = {
+      country: ["name_tr", "nameTr", "name", "country_name", "countryName", "country", "UlkeAdi", "label", "title", "value"],
+      state: ["name_tr", "nameTr", "state_name_tr", "stateNameTr", "admin_region_tr", "adminRegionTr", "name", "admin_region", "adminRegion", "region", "state_name", "stateName", "province_name", "provinceName", "label", "title", "value"],
+      district: ["name_tr", "nameTr", "district_name_tr", "districtNameTr", "city_name_tr", "cityNameTr", "display_name_tr", "displayNameTr", "name", "display_name", "displayName", "district_name", "districtName", "district", "city_name", "cityName", "city", "IlceAdi", "label", "title", "value"]
     };
-
-    const sourceKeys = kindKeys[kind] || kindKeys.district;
-    const rawTr = firstLabel(sourceKeys, "tr") || firstLabel(englishKeys, "tr");
-    const sourceEn = firstLabel(englishKeys, "en") || firstLabel(sourceKeys, "en");
-    const rawEn = sourceEn || rawTr;
-    const displayTr = rawTr || rawEn;
-    const displayEn = rawEn || rawTr;
-    if (!id || (!displayTr && !displayEn) ||
-        isNonAdministrativeLocationName(displayTr, displayEn)) return null;
-
+    const englishKeys = [kind + "_name_en", kind + "NameEn", kind + "_en", kind + "En",
+      "name_en", "nameEn", "display_name_en", "displayNameEn", "english_name", "englishName",
+      "label_en", "labelEn", "title_en", "titleEn", "NameEn", "EnglishName"];
+    const readTurkishField = value => {
+      if (value === undefined || value === null) return "";
+      if (typeof value === "string" || typeof value === "number") return String(value).trim();
+      if (typeof value !== "object") return "";
+      for (const key of ["name_tr", "nameTr", "tr", "turkish", "name", "label", "value"]) {
+        const candidate = value[key];
+        if ((typeof candidate === "string" || typeof candidate === "number") && String(candidate).trim()) {
+          return String(candidate).trim();
+        }
+      }
+      return "";
+    };
+    const rawTr = kindKeys[kind].map(key => readTurkishField(item?.[key])).find(Boolean) || "";
+    const sourceEn = englishKeys.map(key => getImsakiyemExplicitEnglishLabel(item?.[key])).find(Boolean) ||
+      getImsakiyemExplicitEnglishLabel(item?.translations) ||
+      getImsakiyemExplicitEnglishLabel(item?.names) || "";
+    const displayTr = rawTr || (kind === "country" ? sourceEn : "");
+    const displayEn = sourceEn || (kind === "country" ? displayTr : "");
+    if (!id || (!displayTr && !displayEn) || isNonAdministrativeLocationName(displayTr, displayEn)) return null;
     const geo = item?.coordinates || item?.coordinate || item?.location || item?.geo || {};
-    const latRaw = item?.latitude ?? item?.lat ?? item?.Latitude ?? item?.Lat ??
-      geo?.latitude ?? geo?.lat ?? geo?.Latitude ?? geo?.y;
-    const lngRaw = item?.longitude ?? item?.lng ?? item?.lon ?? item?.Longitude ?? item?.Lon ??
-      geo?.longitude ?? geo?.lng ?? geo?.lon ?? geo?.Longitude ?? geo?.x;
+    const latRaw = item?.latitude ?? item?.lat ?? item?.Latitude ?? item?.Lat ?? geo?.latitude ?? geo?.lat ?? geo?.Latitude ?? geo?.y;
+    const lngRaw = item?.longitude ?? item?.lng ?? item?.lon ?? item?.Longitude ?? item?.Lon ?? geo?.longitude ?? geo?.lng ?? geo?.lon ?? geo?.Longitude ?? geo?.x;
     const latitude = latRaw !== undefined && latRaw !== null && String(latRaw).trim() !== "" ? Number(latRaw) : NaN;
     const longitude = lngRaw !== undefined && lngRaw !== null && String(lngRaw).trim() !== "" ? Number(lngRaw) : NaN;
-    const hasCoords = Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 &&
-      Number.isFinite(longitude) && longitude >= -180 && longitude <= 180;
-
+    const hasCoords = Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180;
     const isoRaw = String(item?.iso2 || item?.iso_code || item?.country_code || item?.countryCode || item?.code || "").toUpperCase();
     const countryIso = /^[A-Z]{2}$/.test(isoRaw) ? isoRaw :
       (kind === "country" ? (countryIso2FromName(displayEn) || countryIso2FromName(displayTr) || "") : "");
     const countryRelationId = getImsakiyemApiRelationId(item?.countryId ?? item?.country_id);
     const stateRelationId = getImsakiyemApiRelationId(item?.stateId ?? item?.state_id);
-    const adminRegion = getFieldLabel(
-      item?.admin_region ?? item?.adminRegion ?? item?.region ??
-      item?.state_name ?? item?.stateName ?? item?.province_name ?? item?.provinceName
-    );
+    const adminRegion = readTurkishField(item?.admin_region_tr ?? item?.adminRegionTr ?? item?.admin_region ?? item?.adminRegion ?? item?.region ?? item?.state_name ?? item?.stateName ?? item?.province_name ?? item?.provinceName);
     return {
-      id,
-      countryId: String(countryId || countryRelationId || ""),
+      id, countryId: String(countryId || countryRelationId || ""),
       ...(stateRelationId ? { stateId: stateRelationId } : {}),
-      apiName: displayTr,
-      nameTr: displayTr,
-      nameEn: displayEn,
-      nameNl: displayEn,
+      apiName: displayTr, nameTr: displayTr, nameEn: displayEn, nameNl: displayEn,
       nameAliases: [...new Set([displayTr, displayEn, ...collectApiLocationNameAliases(item)].filter(Boolean))],
       sourceNameLang: sourceEn ? (rawTr ? "tr/en" : "en") : "tr",
-      adminRegion,
-      tz: item?.timezone || item?.time_zone || item?.tz || item?.timezone_id || item?.timezoneId || "",
-      iso2: countryIso,
-      ...(hasCoords ? { lat: latitude, lng: longitude } : {}),
+      adminRegion, tz: item?.timezone || item?.time_zone || item?.tz || item?.timezone_id || item?.timezoneId || "",
+      iso2: countryIso, ...(hasCoords ? { lat: latitude, lng: longitude } : {}),
       ...(item?.updatedAt || item?.updated_at ? { apiUpdatedAt: item.updatedAt || item.updated_at } : {}),
-      sourceIds: { imsakiyem: id },
-      locationKind: kind,
-      catalogSource: "imsakiyem",
-      displayNames: {}
+      sourceIds: { imsakiyem: id }, locationKind: kind, catalogSource: "imsakiyem", displayNames: {}
     };
   }
-
   async function localizeLocationRecords(records) {
     // Country, state/province and city labels are API data, not translatable UI text.
     // Keep this compatibility function as a no-op for existing callers.
@@ -2066,8 +2056,8 @@ const DIYANET_ALL_LOCATIONS = [];
       // Turkish UI uses Turkish labels; English and Dutch UI use English
       // API labels for state/region and city/district records.
       const preferredLocationName = state.lang === "tr"
-        ? (obj.nameTr || obj.apiName || obj.name || obj.nameEn || obj.nameNl)
-        : (obj.nameEn || obj.name || obj.apiName || obj.nameTr || obj.nameNl);
+        ? (obj.nameTr || obj.apiName || obj.name || "")
+        : (obj.nameEn || "");
       return String(preferredLocationName || "");
     }
     return String(obj.apiName || obj.name || obj.nameTr || obj.nameEn || obj.nameNl || "");
@@ -3097,7 +3087,7 @@ const DIYANET_ALL_LOCATIONS = [];
             const isIdKey = /^\d+$/.test(name) || /^[a-f0-9]{24}$/i.test(name);
             if (typeof item === "string" && item.trim()) {
               return isIdKey
-                ? { _id: name, id: name, name: item.trim(), name_en: item.trim() }
+                ? { _id: name, id: name, name: item.trim() }
                 : { name, name_en: item.trim() };
             }
             return name;
@@ -3110,7 +3100,7 @@ const DIYANET_ALL_LOCATIONS = [];
 
   function makeImsakiyemStateOptions(rawRegions, countryId) {
     const byId = new Map();
-    const readName = values => {
+    const readTr = values => {
       for (const value of values) {
         const label = getImsakiyemApiLabel(value);
         if (label) return label;
@@ -3119,40 +3109,35 @@ const DIYANET_ALL_LOCATIONS = [];
     };
     for (const raw of Array.isArray(rawRegions) ? rawRegions : []) {
       if (!raw) continue;
-      const relation = raw && typeof raw === "object"
-        ? (raw.state_id ?? raw.stateId ?? raw.state ?? raw.province ?? raw)
-        : raw;
+      const relation = raw && typeof raw === "object" ? (raw.state_id ?? raw.stateId ?? raw.state ?? raw.province ?? raw) : raw;
       const relationObject = relation && typeof relation === "object" && !Array.isArray(relation) ? relation : null;
       const explicitId = getImsakiyemApiRelationId(relationObject || relation) ||
         getImsakiyemApiRelationId(raw?._id ?? raw?.id ?? raw?.state_id ?? raw?.stateId);
-      const regionValue = raw && typeof raw === "object"
-        ? (raw.admin_region_tr ?? raw.adminRegionTr ?? raw.admin_region ?? raw.adminRegion ?? raw.region ?? raw.admin_region_name ?? raw.adminRegionName)
-        : raw;
-      const tr = readName([relationObject?.name_tr, relationObject?.nameTr, relationObject?.name,
+      const regionValue = raw && typeof raw === "object" ?
+        (raw.admin_region_tr ?? raw.adminRegionTr ?? raw.admin_region ?? raw.adminRegion ?? raw.region ?? raw.admin_region_name ?? raw.adminRegionName) : raw;
+      const tr = readTr([relationObject?.name_tr, relationObject?.nameTr, relationObject?.name,
         raw?.state_name_tr, raw?.stateNameTr, raw?.province_name_tr, raw?.provinceNameTr,
         raw?.name_tr, raw?.nameTr, raw?.state_name, raw?.stateName, raw?.province_name, raw?.provinceName, regionValue]);
-      const en = readName([relationObject?.name_en, relationObject?.nameEn, relationObject?.english_name,
+      const en = [relationObject?.name_en, relationObject?.nameEn, relationObject?.english_name,
         raw?.state_name_en, raw?.stateNameEn, raw?.province_name_en, raw?.provinceNameEn,
-        raw?.name_en, raw?.nameEn, raw?.english_name, raw?.englishName]);
-      const displayTr = tr || readName([regionValue]);
-      const displayEn = en || displayTr;
-      const regionLabel = readName([regionValue]) || displayTr;
-      const key = canonicalLocationNameKey(regionLabel || displayTr || displayEn);
+        raw?.name_en, raw?.nameEn, raw?.english_name, raw?.englishName]
+        .map(getImsakiyemExplicitEnglishLabel).find(Boolean) || "";
+      const displayTr = tr || readTr([regionValue]);
+      const displayEn = en;
+      const regionLabel = readTr([regionValue]) || displayTr;
+      const key = canonicalLocationNameKey(regionLabel || displayTr || (explicitId ? explicitId : ""));
       if (!key || isNonAdministrativeLocationName(displayTr, displayEn, regionLabel)) continue;
       const apiAllRegions = ["tumbolgeler", "allregions", "alleregios"].includes(key);
       if (!explicitId && !apiAllRegions) continue;
       const identity = explicitId || "api-all-regions:" + key;
       if (byId.has(identity)) {
         const previous = byId.get(identity);
-        if ((!previous.nameEn || previous.nameEn === previous.nameTr) && en) {
-          previous.nameEn = en;
-          previous.nameNl = en;
-        }
+        if (!previous.nameEn && displayEn) { previous.nameEn = displayEn; previous.nameNl = displayEn; }
+        if (!previous.nameTr && displayTr) { previous.nameTr = displayTr; previous.apiName = displayTr; }
         continue;
       }
       byId.set(identity, {
-        id: explicitId || identity, countryId: String(countryId),
-        ...(explicitId ? { stateId: explicitId } : {}),
+        id: explicitId || identity, countryId: String(countryId), ...(explicitId ? { stateId: explicitId } : {}),
         sourceIds: explicitId ? { imsakiyem: explicitId } : {},
         apiName: displayTr, nameTr: displayTr, nameEn: displayEn, nameNl: displayEn,
         nameAliases: [...new Set([displayTr, displayEn, regionLabel].filter(Boolean))],
@@ -3162,7 +3147,6 @@ const DIYANET_ALL_LOCATIONS = [];
     }
     return [...byId.values()];
   }
-
   function getImsakiyemDistrictStateRecords(rows) {
     const records = new Map();
     for (const district of Array.isArray(rows) ? rows : []) {
@@ -3170,20 +3154,18 @@ const DIYANET_ALL_LOCATIONS = [];
       const stateId = getImsakiyemApiRelationId(relation);
       if (!stateId) continue;
       const relationObject = relation && typeof relation === "object" && !Array.isArray(relation) ? relation : {};
-      const regionValue = district?.admin_region_tr ?? district?.adminRegionTr ?? district?.admin_region ??
-        district?.adminRegion ?? district?.region ?? district?.state_name ?? district?.stateName;
-      const stateTr = readImsakiyemStateText(relationObject.name_tr, relationObject.nameTr,
-        relationObject.name, district?.state_name_tr, district?.stateNameTr, district?.state_name, district?.stateName, regionValue);
-      const stateEn = readImsakiyemStateText(relationObject.name_en, relationObject.nameEn,
-        relationObject.english_name, district?.state_name_en, district?.stateNameEn,
-        district?.province_name_en, district?.provinceNameEn);
-      const regionTr = readImsakiyemStateText(regionValue) || stateTr;
+      const regionValue = district?.admin_region_tr ?? district?.adminRegionTr ?? district?.admin_region ?? district?.adminRegion ?? district?.region ?? district?.state_name ?? district?.stateName;
+      const stateTr = [relationObject.name_tr, relationObject.nameTr, relationObject.name,
+        district?.state_name_tr, district?.stateNameTr, district?.state_name, district?.stateName, regionValue]
+        .map(value => getImsakiyemApiLabel(value)).find(Boolean) || "";
+      const stateEn = [relationObject.name_en, relationObject.nameEn, relationObject.english_name,
+        district?.state_name_en, district?.stateNameEn, district?.province_name_en, district?.provinceNameEn]
+        .map(getImsakiyemExplicitEnglishLabel).find(Boolean) || "";
+      const regionTr = getImsakiyemApiLabel(regionValue) || stateTr;
       const countryId = getImsakiyemParentId(district, "country");
-      const record = {
-        _id: stateId, id: stateId, state_id: stateId, stateId,
-        name: stateTr || regionTr, name_tr: stateTr || regionTr,
-        name_en: stateEn, admin_region: regionTr, country_id: countryId
-      };
+      const record = { _id: stateId, id: stateId, state_id: stateId, stateId,
+        name: stateTr || regionTr, name_tr: stateTr || regionTr, name_en: stateEn,
+        admin_region: regionTr, country_id: countryId };
       if (!records.has(stateId)) records.set(stateId, record);
       else {
         const previous = records.get(stateId);
@@ -3193,14 +3175,6 @@ const DIYANET_ALL_LOCATIONS = [];
       }
     }
     return [...records.values()];
-  }
-
-  function readImsakiyemStateText(...values) {
-    for (const value of values) {
-      const label = getImsakiyemApiLabel(value);
-      if (label) return label;
-    }
-    return "";
   }
   function getImsakiyemPagination(payload) {
     const data = getImsakiyemApiData(payload);
@@ -3517,33 +3491,46 @@ const DIYANET_ALL_LOCATIONS = [];
   function renderStateSelect() {
     const sel = $("stateSelect");
     const curId = state.selectedState?.id || "";
-    sel.disabled = state.states.length === 0;
-    const sorted = [...state.states].sort((a, b) =>
+    const languageRecords = state.lang === "tr" ? state.states : state.states.filter(item => String(item.nameEn || "").trim());
+    sel.disabled = languageRecords.length === 0;
+    const sorted = [...languageRecords].sort((a, b) =>
       getLocalizedLocationName(a, "state").localeCompare(getLocalizedLocationName(b, "state"), I18N[state.lang].locale, { sensitivity: "base" })
     );
-    sel.innerHTML = `<option value="" disabled ${!curId ? "selected" : ""}>${escapeHtml(t("selectStateOption"))}</option>` +
-      sorted.map(s => `<option value="${escapeHtml(s.id)}" ${s.id === curId ? "selected" : ""}>${escapeHtml(getLocalizedLocationName(s, "state"))}</option>`).join("");
+    const missingEnglish = state.lang !== "tr" && state.states.length > languageRecords.length;
+    const unavailableLabel = state.lang === "nl" ? "Geen Engelse regionamen beschikbaar via API" : "No English region names available from API";
+    const placeholder = `<option value="" disabled selected>${escapeHtml(missingEnglish && !sorted.length ? unavailableLabel : t("selectStateOption"))}</option>`;
+    sel.innerHTML = placeholder + sorted.map(item =>
+      `<option value="${escapeHtml(item.id)}" ${item.id === curId ? "selected" : ""}>${escapeHtml(getLocalizedLocationName(item, "state"))}</option>`
+    ).join("");
     sel.classList.toggle("prompt-select", !curId);
+    if (missingEnglish) {
+      $("status").textContent = unavailableLabel;
+    }
     if (state.districts.length === 0 && state.states.length > 0) {
-      $("cityCountBadge").textContent = t("statesCount", { n: state.states.length });
+      $("cityCountBadge").textContent = t("statesCount", { n: languageRecords.length });
     }
   }
 
-    function renderDistrictSelect() {
+  function renderDistrictSelect() {
     const sel = $("districtSelect");
     const curId = state.selectedDistrict?.id || "";
-    sel.disabled = state.districts.length === 0;
-    const sorted = [...state.districts].sort((a, b) =>
+    const languageRecords = state.lang === "tr" ? state.districts : state.districts.filter(item => String(item.nameEn || "").trim());
+    sel.disabled = languageRecords.length === 0;
+    const sorted = [...languageRecords].sort((a, b) =>
       getLocalizedLocationName(a, "district").localeCompare(getLocalizedLocationName(b, "district"), I18N[state.lang].locale, { sensitivity: "base" })
     );
-    sel.innerHTML = `<option value="" disabled ${!curId ? "selected" : ""}>${escapeHtml(t("selectDistrictOption"))}</option>` +
-      sorted.map(d => `<option value="${escapeHtml(d.id)}" ${d.id === curId ? "selected" : ""}>${escapeHtml(getLocalizedLocationName(d, "district"))}</option>`).join("");
+    const missingEnglish = state.lang !== "tr" && state.districts.length > languageRecords.length;
+    const unavailableLabel = state.lang === "nl" ? "Geen Engelse plaatsnamen beschikbaar via API" : "No English city names available from API";
+    const placeholder = `<option value="" disabled selected>${escapeHtml(missingEnglish && !sorted.length ? unavailableLabel : t("selectDistrictOption"))}</option>`;
+    sel.innerHTML = placeholder + sorted.map(item =>
+      `<option value="${escapeHtml(item.id)}" ${item.id === curId ? "selected" : ""}>${escapeHtml(getLocalizedLocationName(item, "district"))}</option>`
+    ).join("");
     sel.classList.toggle("prompt-select", !curId);
-    $("cityCountBadge").textContent = state.districts.length > 0
-      ? t("districtsCount", { n: state.districts.length })
+    if (missingEnglish) $("status").textContent = unavailableLabel;
+    $("cityCountBadge").textContent = languageRecords.length > 0
+      ? t("districtsCount", { n: languageRecords.length })
       : (state.states.length > 0 ? t("statesCount", { n: state.states.length }) : "Diyanet");
   }
-
   /* ==========================================================================
      9. GEOCODING & PRAYER TIME PROVIDERS
      ========================================================================== */
