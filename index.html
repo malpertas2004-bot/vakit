@@ -589,6 +589,7 @@ details.nav-item > summary:hover{background:#163b30}
   .content-lang-panel,
   #hadithLangBadge,
   #quranLangBadge { display: none !important; }
+ .quote-api-select{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;color:var(--muted);font-size:.88rem}.quote-api-select select{max-width:230px;min-width:170px}
 </style>
 </head>
 <body>
@@ -817,6 +818,15 @@ details.nav-item > summary:hover{background:#163b30}
         <button type="button" class="small-btn" id="refreshHadithBtn">Yeni</button>
       </div>
     </div>
+    <div class="quote-api-select">
+      <label for="hadithApiSelect" id="hadithApiSelectLabel">Hadis API:</label>
+      <select id="hadithApiSelect" class="prompt-select" aria-label="Hadis API kaynağı">
+        <option value="auto" selected>Otomatik / Rastgele</option>
+        <option value="ummah">UmmahAPI</option>
+        <option value="fawaz">FawazAhmed0</option>
+        <option value="hadeethenc">HadeethEnc</option>
+      </select>
+    </div>
     <div class="quote-box" aria-live="polite">
       <div class="quote-original-label" id="hadithOriginalLabel">Orijinal metin (Arapça)</div>
       <p class="quote-text" id="hadithText" lang="ar" dir="rtl">Rastgele hadis yükleniyor…</p>
@@ -837,7 +847,7 @@ details.nav-item > summary:hover{background:#163b30}
     </div>
     <div class="api-info" aria-live="polite">
       <div class="api-row"><span class="api-key" id="lblHadithProvider">Hadis kaynağı:</span><span class="api-val" id="hadithApiProvider">-</span></div>
-      <div class="api-row"><span class="api-key" id="lblHadithSources">Hadis API listesi:</span><span class="api-val">UmmahAPI · Random Hadith API · Sahih al-Bukhari API · HadeethEnc</span></div>
+      <div class="api-row"><span class="api-key" id="lblHadithSources">Hadis API listesi:</span><span class="api-val">UmmahAPI → FawazAhmed0 → HadeethEnc</span></div>
       <div class="api-row"><span class="api-key" id="lblHadithStatus">Durum:</span><span class="api-val warn" id="hadithApiStatus">Hazırlanıyor</span></div>
       <div class="api-row"><span class="api-key" id="lblHadithRef">Hadis / Dil:</span><span class="api-val" id="hadithApiRef">-</span></div>
       <div class="api-row"><span class="api-key" id="lblHadithUpdated">Son güncelleme:</span><span class="api-val" id="hadithApiUpdated">-</span></div>
@@ -854,6 +864,14 @@ details.nav-item > summary:hover{background:#163b30}
         <span class="badge" id="quranTimerBadge">15:00</span>
         <button type="button" class="small-btn" id="refreshQuranBtn">Yeni</button>
       </div>
+    </div>
+    <div class="quote-api-select">
+      <label for="quranApiSelect" id="quranApiSelectLabel">Kur’an API:</label>
+      <select id="quranApiSelect" class="prompt-select" aria-label="Kur’an API kaynağı">
+        <option value="auto" selected>Otomatik / Rastgele</option>
+        <option value="ummahapi">UmmahAPI</option>
+        <option value="fawaz">FawazAhmed0</option>
+      </select>
     </div>
     <div class="quote-box" aria-live="polite">
       <div class="quote-original-label" id="quranOriginalLabel">Orijinal metin (Arapça)</div>
@@ -875,7 +893,7 @@ details.nav-item > summary:hover{background:#163b30}
     </div>
     <div class="api-info" aria-live="polite">
       <div class="api-row"><span class="api-key" id="lblQuranProvider">Kur’an API kaynağı:</span><span class="api-val" id="quranApiProvider">-</span></div>
-      <div class="api-row"><span class="api-key" id="lblQuranSources">Kur’an API listesi:</span><span class="api-val">UmmahAPI · Telawa · AyahQuran · The Quran Project · Surah.pk</span></div>
+      <div class="api-row"><span class="api-key" id="lblQuranSources">Kur’an API listesi:</span><span class="api-val">UmmahAPI → FawazAhmed0</span></div>
       <div class="api-row"><span class="api-key" id="lblQuranStatus">Durum:</span><span class="api-val warn" id="quranApiStatus">Hazırlanıyor</span></div>
       <div class="api-row"><span class="api-key" id="lblQuranRef">Sure / Ayet / Dil:</span><span class="api-val" id="quranApiRef">-</span></div>
       <div class="api-row"><span class="api-key" id="lblQuranUpdated">Son güncelleme:</span><span class="api-val" id="quranApiUpdated">-</span></div>
@@ -4541,7 +4559,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
   }
 
   async function fetchLiveHadithInLang(selLang, book, randNo, signal) {
-    const prefix = selLang === "tr" ? "tur" : "eng";
+    const prefix = selLang === "tr" ? "tur" : selLang === "ar" ? "ara" : "eng";
     const books = prefix === "tur"
       ? ["bukhari","muslim","abudawud","tirmidhi","nasai","ibnmajah"]
       : ["bukhari","muslim","abudawud","tirmidhi","nasai","ibnmajah","nawawi","malik","qudsi","dehlawi"];
@@ -4583,9 +4601,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
         }
       }
     }
-    const fallback = await fetchCleanFromHadeethEnc(selLang, randNo, signal);
-    if (fallback) return fallback;
-    throw lastError || new Error("No hadith record was returned by the selected APIs.");
+    throw lastError || new Error("No hadith record was returned by FawazAhmed0.");
   }
 
   function findRawApiText(payload, preferredKeys, depth = 0, seen = new Set()) {
@@ -4866,7 +4882,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     state.hadithOriginalText = "";
     state.hadithOriginalLang = "auto";
     state.nextHadithAt = Date.now() + QUOTE_ROTATE_MS;
-    state.selectedHadithApi = "random";
+    state.selectedHadithApi = state.preferredHadithProvider || $("hadithApiSelect")?.value || "auto";
     const started = performance.now();
     $("hadithText").textContent = t("hadithFetching");
     applyApiOriginalTextLanguage($("hadithText"), "auto");
@@ -4874,7 +4890,8 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     renderHadithCommentary("");
     clearApiResponseDetails("hadithMeta");
 
-    const providers = shuffleApiProviderOrder(["ummah", "random", "sahih", "hadeethenc"]);
+    const hadithPool = ["ummah", "fawaz", "hadeethenc"];
+    const providers = state.selectedHadithApi === "auto" ? shuffleApiProviderOrder(hadithPool) : [state.selectedHadithApi];
     try {
       let result = null;
       for (const provider of providers) {
@@ -4882,10 +4899,9 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
         try {
           if (provider === "ummah") {
             result = await fetchUmmahHadith(signal);
-          } else if (provider === "random") {
-            result = await fetchRandomHadithApi(signal);
-          } else if (provider === "sahih") {
-            result = await fetchSahihHadithApi(signal);
+          } else if (provider === "fawaz") {
+            const books = ["bukhari","muslim","abudawud","tirmidhi","nasai","ibnmajah","nawawi","malik","qudsi","dehlawi"];
+            result = await fetchLiveHadithInLang("ar", books[Math.floor(Math.random() * books.length)], Math.floor(Math.random() * 2500) + 1, signal);
           } else if (provider === "hadeethenc") {
             result = await fetchCleanFromHadeethEnc(Math.floor(Math.random() * 2500) + 1, signal);
           }
@@ -5270,7 +5286,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
   async function fetchQuranFromProvider(provider, ref, lang, signal, source) {
     if (provider === "fawaz") {
       const result = await fetchQuranTranslation(source, ref, signal);
-      const code = source[0].startsWith("tur-") ? "tr" : source[0].startsWith("nld-") ? "nl" : "en";
+      const code = source[0].startsWith("ara-") ? "ar" : source[0].startsWith("tur-") ? "tr" : source[0].startsWith("nld-") ? "nl" : "en";
       return { ...result, sourceLanguage: code, source: source[1], provider: "FawazAhmed0 Quran API" };
     }
     if (provider === "quranenc") return fetchQuranEnc(ref,lang,signal);
@@ -5293,8 +5309,8 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     state.quranOriginalText = "";
     state.quranOriginalLang = "auto";
     state.nextQuranAt = Date.now() + QUOTE_ROTATE_MS;
-    state.selectedQuranApi = "random";
-    const sourceLang = "auto";
+    state.selectedQuranApi = state.preferredQuranProvider || $("quranApiSelect")?.value || "auto";
+    const sourceLang = "ar";
     const ref = pickRandomQuranReference();
     const started = performance.now();
     $("quranText").textContent = t("quranFetching");
@@ -5303,13 +5319,14 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     renderQuranCommentary("");
     clearApiResponseDetails("quranMeta");
 
-    const providers = shuffleApiProviderOrder(["ummahapi", "telawa", "ayahquran", "quranproject", "surahpk"]);
+    const quranPool = ["ummahapi", "fawaz"];
+    const providers = state.selectedQuranApi === "auto" ? shuffleApiProviderOrder(quranPool) : [state.selectedQuranApi];
     try {
       let result = null;
       for (const provider of providers) {
         if (signal.aborted) return;
         try {
-          result = await fetchQuranFromProvider(provider, ref, sourceLang, signal, null);
+          result = provider === "fawaz" ? await fetchQuranFromProvider("fawaz", ref, sourceLang, signal, ["ara-kingfahadquranc", "King Fahad Quran Complex"]) : await fetchQuranFromProvider(provider, ref, sourceLang, signal, null);
           if (typeof result?.text === "string" && result.text.trim()) break;
           result = null;
         } catch (error) {
@@ -6013,6 +6030,16 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
 
     $("refreshHadithBtn").addEventListener("click", () => loadRandomHadith());
     $("refreshQuranBtn").addEventListener("click", () => loadRandomQuran());
+    $("hadithApiSelect").addEventListener("change", event => {
+      state.preferredHadithProvider = event.target.value;
+      Persistence.savePrefs();
+      loadRandomHadith();
+    });
+    $("quranApiSelect").addEventListener("change", event => {
+      state.preferredQuranProvider = event.target.value;
+      Persistence.savePrefs();
+      loadRandomQuran();
+    });
     $("hadithTranslateBtn").addEventListener("click", () =>
       translateReligiousQuote("hadith", $("hadithTranslateLanguage").value)
     );
@@ -6158,8 +6185,12 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
       renderEmptyPrayerPlaceholder(true);
     }
 
-    state.selectedHadithApi = "random";
-    state.selectedQuranApi = "random";
+    state.preferredHadithProvider = ["auto","ummah","fawaz","hadeethenc"].includes(saved?.preferredHadithProvider) ? saved.preferredHadithProvider : "auto";
+    state.preferredQuranProvider = ["auto","ummahapi","fawaz"].includes(saved?.preferredQuranProvider) ? saved.preferredQuranProvider : "auto";
+    $("hadithApiSelect").value = state.preferredHadithProvider;
+    $("quranApiSelect").value = state.preferredQuranProvider;
+    state.selectedHadithApi = state.preferredHadithProvider;
+    state.selectedQuranApi = state.preferredQuranProvider;
     updateReligiousLanguageUI();
     updateReligiousTranslationUI();
     loadRandomHadith();
