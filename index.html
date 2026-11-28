@@ -1716,13 +1716,13 @@ const DIYANET_ALL_LOCATIONS = [];
     ).trim();
 
     const kindKeys = {
-      country: ["country_name", "countryName", "country", "UlkeAdi", "name", "name_tr", "nameTr", "label", "title", "value"],
-      state: ["admin_region", "adminRegion", "region", "state_name", "stateName", "province_name", "provinceName", "name", "name_tr", "nameTr", "label", "title", "value"],
-      district: ["display_name", "displayName", "district_name", "districtName", "district", "city_name", "cityName", "IlceAdi", "name", "name_tr", "nameTr", "label", "title", "value"]
+      country: ["name", "name_tr", "nameTr", "country_name", "countryName", "country", "UlkeAdi", "label", "title", "value"],
+      state: ["name", "name_tr", "nameTr", "admin_region", "adminRegion", "region", "state_name", "stateName", "province_name", "provinceName", "label", "title", "value"],
+      district: ["name", "name_tr", "nameTr", "display_name", "displayName", "district_name", "districtName", "district", "city_name", "cityName", "IlceAdi", "label", "title", "value"]
     };
     const englishKeys = [
       kind + "_name_en", kind + "NameEn", kind + "_en", kind + "En",
-      "display_name_en", "displayNameEn", "name_en", "nameEn",
+      "name_en", "nameEn", "display_name_en", "displayNameEn",
       "english_name", "englishName", "label_en", "labelEn",
       "title_en", "titleEn", "NameEn", "EnglishName"
     ];
@@ -1751,7 +1751,8 @@ const DIYANET_ALL_LOCATIONS = [];
 
     const sourceKeys = kindKeys[kind] || kindKeys.district;
     const rawTr = firstLabel(sourceKeys, "tr") || firstLabel(englishKeys, "tr");
-    const rawEn = firstLabel(englishKeys, "en") || firstLabel(sourceKeys, "en") || rawTr;
+    const sourceEn = firstLabel(englishKeys, "en") || firstLabel(sourceKeys, "en");
+    const rawEn = sourceEn || rawTr;
     const displayTr = rawTr || rawEn;
     const displayEn = rawEn || rawTr;
     if (!id || (!displayTr && !displayEn) ||
@@ -1785,7 +1786,7 @@ const DIYANET_ALL_LOCATIONS = [];
       nameEn: displayEn,
       nameNl: displayEn,
       nameAliases: [...new Set([displayTr, displayEn, ...collectApiLocationNameAliases(item)].filter(Boolean))],
-      sourceNameLang: rawEn ? (rawTr ? "tr/en" : "en") : "tr",
+      sourceNameLang: sourceEn ? (rawTr ? "tr/en" : "en") : "tr",
       adminRegion,
       tz: item?.timezone || item?.time_zone || item?.tz || item?.timezone_id || item?.timezoneId || "",
       iso2: countryIso,
@@ -2041,8 +2042,8 @@ const DIYANET_ALL_LOCATIONS = [];
     const isImsakiyem = obj.catalogSource === "imsakiyem" ||
       Object.prototype.hasOwnProperty.call(obj.sourceIds || {}, "imsakiyem");
     if (isImsakiyem) {
-      // Only country labels are fixed to the API's Turkish "name" field.
-      // Keep the previous state/city localization behavior unchanged.
+      // Use the API's name/name_en fields for country labels; do not
+      // machine-translate geographic names or alter state/city hierarchy.
       if (obj.locationKind === "country") {
         const preferredCountryName = state.lang === "tr"
           ? (obj.nameTr || obj.apiName || obj.name || obj.nameEn || obj.nameNl)
@@ -3913,12 +3914,14 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     if (typeof raw === "string" || typeof raw === "number") return String(raw).trim();
     if (typeof raw !== "object") return "";
     const full = String(raw.full_date || raw.fullDate || "").trim();
-    if (full) return full;
     const day = raw.day ?? raw.gun ?? "";
-    const month = state.lang === "tr"
+    const isTurkish = state.lang === "tr";
+    const month = isTurkish
       ? (raw.month_name || raw.monthName || raw.month_name_tr || "")
-      : (raw.month_name_en || raw.monthNameEn || raw.month_name || raw.monthName || "");
+      : (raw.month_name_en || raw.monthNameEn || raw.month_name_en || "");
     const year = raw.year ?? "";
+    if (!isTurkish && !month && full) return full;
+    if (isTurkish && full) return full;
     return [day, month || (raw.month ?? ""), year].filter(value =>
       value !== undefined && value !== null && String(value).trim() !== ""
     ).join(" ").trim();
