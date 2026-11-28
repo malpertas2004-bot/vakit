@@ -3088,7 +3088,7 @@ const DIYANET_ALL_LOCATIONS = [];
             if (typeof item === "string" && item.trim()) {
               return isIdKey
                 ? { _id: name, id: name, name: item.trim() }
-                : { name, name_en: item.trim() };
+                : { name };
             }
             return name;
           });
