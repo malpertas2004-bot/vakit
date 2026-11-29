@@ -11,10 +11,10 @@ The GitHub Pages site is static, so the two requested translation projects need 
    https://render.com/deploy?repo=https://github.com/malpertas2004-bot/vakit
 2. Connect the GitHub repository and deploy the `vakit-translation-api` service defined in the root `render.yaml`.
 3. When the deployment is live, check:
-   `https://vakit-translation-api.onrender.com/health`
+   `https://malpertas2004-vakit-translation-api.onrender.com/health`
 
 The Vakit site already calls:
-`https://vakit-translation-api.onrender.com/translate`
+`https://malpertas2004-vakit-translation-api.onrender.com/translate`
 
 No browser-side API key is required. The service only allows the Vakit GitHub Pages origin by default and applies a per-IP request limit.
 
