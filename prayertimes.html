@@ -1843,11 +1843,15 @@ const DIYANET_ALL_LOCATIONS = [];
         const source = fixTurkishText(getLocationDisplaySourceName(item, rawSource));
         if (!source) continue;
         if (item.displayNames?.[target] && item.displayNames[target] !== source) continue;
-        const cacheKey = target + "|" + source;
+        // Use the language supplied by the location API instead of guessing from a place name.
+        // Records with both Turkish and English labels use the Turkish label above as the source.
+        const sourceLang = item.sourceNameLang === "en" || (!item.nameTr && item.nameEn) ? "en" : "tr";
+        const cacheKey = sourceLang + "|" + target + "|" + source;
         let pending = GOOGLE_LOCATION_TRANSLATION_CACHE.get(cacheKey);
         try {
           if (!pending) {
-            pending = translateReligiousTextWithGoogle(source, "auto", target);
+            // Google is primary; translateReligiousTextWithGoogle uses MyMemory for this name if Google fails.
+            pending = translateReligiousTextWithGoogle(source, sourceLang, target);
             GOOGLE_LOCATION_TRANSLATION_CACHE.set(cacheKey, pending);
           }
           const translated = await pending;
@@ -2554,7 +2558,8 @@ const DIYANET_ALL_LOCATIONS = [];
           if (signal?.aborted) throw googleError;
           if (!supportedSources.includes(from)) throw googleError;
           // Google remains primary; use MyMemory for this chunk only when Google
-          // is temporarily unavailable or rate-limited.
+          // is temporarily unavailable or rate-limited. This shared fallback also
+          // covers country, state/province and city/district location labels.
           translatedChunks.push(await translateChunkWithMyMemory(chunk, from, to, signal));
         }
       }
