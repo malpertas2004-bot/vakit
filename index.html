@@ -3433,12 +3433,18 @@ const DIYANET_ALL_LOCATIONS = [];
       }
 
       const apiAllRegions = states.filter(item => item.isAllRegions);
+      const candidateIdsByName = new Map();
       for (const candidate of fromDistricts) {
         const key = String(candidate.stateId || "");
         if (!key) continue;
 
         let existing = byId.get(key);
         const nameKey = canonicalLocationNameKey(candidate.nameTr || candidate.adminRegion || candidate.apiName);
+        if (nameKey) {
+          const previousCandidateId = candidateIdsByName.get(nameKey);
+          if (previousCandidateId && previousCandidateId !== key) ambiguousNames.add(nameKey);
+          else candidateIdsByName.set(nameKey, key);
+        }
 
         // If admin_region supplied a different ID for the same unambiguous API
         // region name, replace it with the state_id found on V2 district rows.
@@ -3590,7 +3596,7 @@ const DIYANET_ALL_LOCATIONS = [];
         if (!isAllRegions) {
           const rowStateId = getImsakiyemParentId(item, "state");
           if (scope === "stateId") {
-            if (rowStateId && stateId && rowStateId !== stateId) continue;
+            if (!matchesState(item)) continue;
           } else if (scope === "country" || scope === "region") {
             if (!matchesState(item)) continue;
           }
