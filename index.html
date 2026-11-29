@@ -5195,7 +5195,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
   function resolveApiOriginalLanguage(result, fallbackLang = state.lang) {
     const text = String(result?.text || "");
     const aliases = {
-      arabic: "ar", ar: "ar, english: "en", eng: "en", en: "en",
+      arabic: "ar", ar: "ar", english: "en", eng: "en", en: "en",
       turkish: "tr", tur: "tr", tr: "tr", dutch: "nl", nld: "nl", nl: "nl",
       indonesian: "id", urdu: "ur"
     };
