@@ -78,7 +78,7 @@ function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-function translateWithTimeout(text, options, timeoutMs = 18000) {
+function translateWithTimeout(text, options, timeoutMs = 15000) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("matheuss provider timeout")), timeoutMs);
     translateWithMatheuss(text, options).then(
@@ -96,13 +96,13 @@ function translateWithTimeout(text, options, timeoutMs = 18000) {
 
 async function translateWithFreeApi(text, to) {
   let lastError;
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const response = await fetch("http://127.0.0.1:8000/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
         body: JSON.stringify({ text, to }),
-        signal: AbortSignal.timeout(18000)
+        signal: AbortSignal.timeout(12000)
       });
 
       const data = await response.json().catch(() => ({}));
@@ -112,7 +112,7 @@ async function translateWithFreeApi(text, to) {
       return data.translatedText;
     } catch (error) {
       lastError = error;
-      if (attempt < 3) await delay(350 * (attempt + 1));
+      if (attempt < 1) await delay(700);
     }
   }
   throw lastError || new Error("free-translate-api unavailable");
