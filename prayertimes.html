@@ -6029,15 +6029,10 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     if (button) { button.disabled = true; button.textContent = t("translationInProgress"); }
     if (status) status.textContent = t("translationInProgress");
     try {
-      const declaredSource = String(state[config.sourceLangKey] || "auto").toLowerCase();
-      const sourceLang = resolveApiOriginalLanguage({
-        text: original,
-        sourceLanguage: declaredSource
-      }, "en");
-
-      // Restore the shared translator used by the earlier working version:
-      // MyMemory per chunk first, Google Translate as automatic fallback.
-      const translated = await translateReligiousText(original, sourceLang, target, signal);
+      // Use the same Google-first translation flow that is already working
+      // for API location names. It detects the original language and only
+      // falls back to MyMemory if Google is temporarily unavailable.
+      const translated = await translateReligiousTextWithGoogle(original, "auto", target, signal);
       if (signal.aborted || state[config.sourceKey] !== original) return;
       if (output) { output.textContent = translated; output.hidden = false; output.lang = target; }
       if (status) status.textContent = t("translationReady");
