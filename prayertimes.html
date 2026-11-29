@@ -2431,22 +2431,41 @@ const DIYANET_ALL_LOCATIONS = [];
   }
 
   async function translateChunkWithGoogleFallback(text, from, to, signal) {
-    const params = new URLSearchParams({ client: "gtx", sl: from, tl: to, dt: "t", q: text });
+    const params = new URLSearchParams({ client: "gtx", sl: from || "auto", tl: to, dt: "t", q: text });
     const url = "https://translate.googleapis.com/translate_a/single?" + params.toString();
-    const response = await fetchApiPayloadWithTimeout(url, { signal, timeoutMs: 9000 });
-    const rows = Array.isArray(response.data?.[0]) ? response.data[0] : [];
-    const translated = rows.map(row => Array.isArray(row) ? row[0] || "" : "").join("");
-    if (!translated) throw new Error("Google Translate fallback returned no text");
-    return translated;
+    let lastError = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (signal?.aborted) throw new Error("Translation aborted");
+      try {
+        const response = await fetchApiPayloadWithTimeout(url, { signal, timeoutMs: 15000 });
+        const rows = Array.isArray(response.data?.[0]) ? response.data[0] : [];
+        const translated = rows.map(row => Array.isArray(row) ? row[0] || "" : "").join("");
+        if (!translated.trim()) throw new Error("Google Translate returned no text");
+        return translated;
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        lastError = error;
+        if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 300));
+      }
+    }
+    throw lastError || new Error("Google Translate request failed");
   }
 
   async function translateReligiousTextWithGoogle(rawText, fromLang, toLang, signal) {
     const original = String(rawText ?? "");
-    const from = String(fromLang || "auto").toLowerCase();
+    const requestedFrom = String(fromLang || "auto").toLowerCase().split("-")[0];
     const to = String(toLang || state.lang || "tr").toLowerCase();
     if (!original.trim()) throw new Error("No source text");
-    if (from === to) return original;
     if (!["tr", "en", "nl"].includes(to)) throw new Error("Unsupported target language");
+
+    // Prefer the API-declared source language. When it is "auto", detect Arabic
+    // and Turkish script locally so Google and the backup receive a valid code.
+    const detectedFrom = resolveApiOriginalLanguage({ text: original }, "en");
+    const supportedSources = ["ar", "en", "tr", "nl", "id", "ur", "hi"];
+    const from = supportedSources.includes(requestedFrom)
+      ? requestedFrom
+      : (supportedSources.includes(detectedFrom) ? detectedFrom : "auto");
+    if (from === to) return original;
 
     const cacheKey = from + "|" + to + "|" + original;
     if (GOOGLE_RELIGIOUS_TRANSLATION_CACHE.has(cacheKey)) {
@@ -2464,7 +2483,15 @@ const DIYANET_ALL_LOCATIONS = [];
       const translatedChunks = [];
       for (const chunk of chunks) {
         if (signal?.aborted) throw new Error("Translation aborted");
-        translatedChunks.push(await translateChunkWithGoogleFallback(chunk, from, to, signal));
+        try {
+          translatedChunks.push(await translateChunkWithGoogleFallback(chunk, from, to, signal));
+        } catch (googleError) {
+          if (signal?.aborted) throw googleError;
+          if (!supportedSources.includes(from)) throw googleError;
+          // Google remains primary; use MyMemory for this chunk only when Google
+          // is temporarily unavailable or rate-limited.
+          translatedChunks.push(await translateChunkWithMyMemory(chunk, from, to, signal));
+        }
       }
       translatedLines.push(translatedChunks.join(" "));
     }
@@ -5998,7 +6025,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     if (status) status.textContent = t("translationInProgress");
     try {
       const sourceLang = String(state[config.sourceLangKey] || "auto").toLowerCase();
-      const translated = await translateReligiousTextWithGoogle(original, "auto", target, signal);
+      const translated = await translateReligiousTextWithGoogle(original, sourceLang, target, signal);
       if (signal.aborted || state[config.sourceKey] !== original) return;
       if (output) { output.textContent = translated; output.hidden = false; output.lang = target; }
       if (status) status.textContent = t("translationReady");
