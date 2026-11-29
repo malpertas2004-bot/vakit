@@ -5207,9 +5207,9 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     // edition rather than the returned text itself.
     if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/u.test(text)) return "ar";
     if (/[ğüşöçıİĞÜŞÖÇ]/u.test(text)) return "tr";
-    if (/^[a-z]{2,3}$/.test(declared) && declared !== "aut") return declared;
-    return ["tr", "en", "nl", "ar", "id", "ur", "hi"].includes(fallbackLang)
-      ? fallbackLang : "en";
+    const supportedSources = ["tr", "en", "nl", "ar", "id", "ur", "hi"];
+    if (supportedSources.includes(declared)) return declared;
+    return supportedSources.includes(fallbackLang) ? fallbackLang : "en";
   }
 
   function applyApiOriginalTextLanguage(element, lang) {
