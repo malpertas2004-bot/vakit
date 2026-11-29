@@ -2646,21 +2646,35 @@ const DIYANET_ALL_LOCATIONS = [];
     const m = Number(match[2]);
     if (h < 0 || h > 23 || m < 0 || m > 59) return NaN;
 
-    // Use one reference timestamp for both the current local date and the
-    // countdown calculation. This avoids a midnight/prayer-boundary race.
+    // Treat the intended city-local date and time as a wall-clock timestamp.
+    // Include year/month/day in each correction: adjusting only hour/minute
+    // shifted UTC-negative cities (e.g. Las Vegas) to the previous calendar day.
     const p = localParts(new Date(referenceMs));
-    const base = new Date(Date.UTC(+p.year, +p.month - 1, +p.day + dayOffset, h, m, 0));
-    let guess = base.getTime();
-    for (let i = 0; i < 6; i++) {
-      const parts = new Intl.DateTimeFormat("en-GB", {
-        timeZone: state.zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-      }).formatToParts(new Date(guess));
-      const hh = Number(parts.find(x => x.type === "hour")?.value);
-      const mm = Number(parts.find(x => x.type === "minute")?.value);
-      if (!Number.isFinite(hh) || !Number.isFinite(mm)) return NaN;
-      const adjustment = (h * 60 + m - hh * 60 - mm) * 60000;
-      if (!adjustment) break;
-      guess += adjustment;
+    const targetWallMs = Date.UTC(+p.year, +p.month - 1, +p.day + dayOffset, h, m, 0);
+    let guess = targetWallMs;
+
+    try {
+      const formatter = new Intl.DateTimeFormat("en-GB", {
+        timeZone: state.zone,
+        year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit",
+        hourCycle: "h23"
+      });
+      for (let i = 0; i < 6; i++) {
+        const parts = Object.fromEntries(
+          formatter.formatToParts(new Date(guess)).map(part => [part.type, part.value])
+        );
+        const actualWallMs = Date.UTC(
+          Number(parts.year), Number(parts.month) - 1, Number(parts.day),
+          Number(parts.hour), Number(parts.minute), Number(parts.second)
+        );
+        if (!Number.isFinite(actualWallMs)) return NaN;
+        const adjustment = targetWallMs - actualWallMs;
+        if (!adjustment) break;
+        guess += adjustment;
+      }
+    } catch (_) {
+      return NaN;
     }
     return guess;
   }
