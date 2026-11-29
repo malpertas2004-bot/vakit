@@ -3402,40 +3402,86 @@ const DIYANET_ALL_LOCATIONS = [];
       if (isStale()) return [];
       detailError = error;
     }
-    const needsEnrichment = !states.length || states.some(item => !item.stateId);
+    // Always cross-check country admin_region entries against V2 districts.
+    // In some countries, an admin_region item has an identifier that is not
+    // the actual state_id used by the districts endpoint.
     let countryDistricts = IMSAKIYEM_COUNTRY_DISTRICT_CACHE.get(countryId) || [];
-    if (needsEnrichment) {
-      try {
-        countryDistricts = await fetchImsakiyemDistrictPages(new URLSearchParams({ countryId }), null, isStale);
-        if (isStale()) return [];
-        IMSAKIYEM_COUNTRY_DISTRICT_CACHE.set(countryId, countryDistricts);
-      } catch (error) {
-        if (isStale()) return [];
-        detailError = detailError || error;
-      }
+    try {
+      countryDistricts = await fetchImsakiyemDistrictPages(
+        new URLSearchParams({ countryId }), null, isStale
+      );
+      if (isStale()) return [];
+      IMSAKIYEM_COUNTRY_DISTRICT_CACHE.set(countryId, countryDistricts);
+    } catch (error) {
+      if (isStale()) return [];
+      detailError = detailError || error;
     }
+
     if (countryDistricts.length) {
-      const fromDistricts = makeImsakiyemStateOptions(getImsakiyemDistrictStateRecords(countryDistricts), countryId);
+      const fromDistricts = makeImsakiyemStateOptions(
+        getImsakiyemDistrictStateRecords(countryDistricts), countryId
+      );
       const byId = new Map(states.filter(item => item.stateId).map(item => [String(item.stateId), item]));
+      const uniqueByName = new Map();
+      const ambiguousNames = new Set();
+
+      for (const item of states) {
+        const nameKey = canonicalLocationNameKey(item.nameTr || item.adminRegion || item.apiName);
+        if (!nameKey) continue;
+        if (uniqueByName.has(nameKey)) ambiguousNames.add(nameKey);
+        else uniqueByName.set(nameKey, item);
+      }
+
       const apiAllRegions = states.filter(item => item.isAllRegions);
+      const candidateIdsByName = new Map();
       for (const candidate of fromDistricts) {
         const key = String(candidate.stateId || "");
         if (!key) continue;
-        const existing = byId.get(key);
-        if (!existing) byId.set(key, candidate);
-        else {
-          if ((!existing.nameEn || existing.nameEn === existing.nameTr) && candidate.nameEn) {
-            existing.nameEn = candidate.nameEn;
-            existing.nameNl = candidate.nameEn;
-          }
-          if ((!existing.nameTr || existing.nameTr === existing.nameEn) && candidate.nameTr) {
-            existing.nameTr = candidate.nameTr;
-            existing.apiName = candidate.nameTr;
-          }
-          existing.adminRegion = existing.adminRegion || candidate.adminRegion;
-          existing.sourceIds = { ...(existing.sourceIds || {}), imsakiyem: key };
+
+        let existing = byId.get(key);
+        const nameKey = canonicalLocationNameKey(candidate.nameTr || candidate.adminRegion || candidate.apiName);
+        if (nameKey) {
+          const previousCandidateId = candidateIdsByName.get(nameKey);
+          if (previousCandidateId && previousCandidateId !== key) ambiguousNames.add(nameKey);
+          else candidateIdsByName.set(nameKey, key);
         }
+
+        // If admin_region supplied a different ID for the same unambiguous API
+        // region name, replace it with the state_id found on V2 district rows.
+        if (!existing && nameKey && !ambiguousNames.has(nameKey)) {
+          existing = uniqueByName.get(nameKey) || null;
+          if (existing) {
+            for (const [oldKey, oldItem] of byId.entries()) {
+              if (oldItem === existing) byId.delete(oldKey);
+            }
+            existing.id = key;
+            existing.stateId = key;
+            existing.sourceIds = { ...(existing.sourceIds || {}), imsakiyem: key };
+            byId.set(key, existing);
+          }
+        }
+
+        if (!existing) {
+          existing = candidate;
+          byId.set(key, existing);
+          if (nameKey && !ambiguousNames.has(nameKey)) uniqueByName.set(nameKey, existing);
+          continue;
+        }
+
+        if ((!existing.nameEn || existing.nameEn === existing.nameTr) && candidate.nameEn) {
+          existing.nameEn = candidate.nameEn;
+          existing.nameNl = candidate.nameEn;
+        }
+        if ((!existing.nameTr || existing.nameTr === existing.nameEn) && candidate.nameTr) {
+          existing.nameTr = candidate.nameTr;
+          existing.apiName = candidate.nameTr;
+        }
+        existing.adminRegion = existing.adminRegion || candidate.adminRegion;
+        existing.id = key;
+        existing.stateId = key;
+        existing.sourceIds = { ...(existing.sourceIds || {}), imsakiyem: key };
       }
+
       states = [...apiAllRegions, ...byId.values()];
     }
     if (isStale()) return [];
@@ -3550,7 +3596,7 @@ const DIYANET_ALL_LOCATIONS = [];
         if (!isAllRegions) {
           const rowStateId = getImsakiyemParentId(item, "state");
           if (scope === "stateId") {
-            if (rowStateId && stateId && rowStateId !== stateId) continue;
+            if (!matchesState(item)) continue;
           } else if (scope === "country" || scope === "region") {
             if (!matchesState(item)) continue;
           }
