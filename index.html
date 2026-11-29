@@ -3156,57 +3156,95 @@ const DIYANET_ALL_LOCATIONS = [];
   function makeImsakiyemStateOptions(rawRegions, countryId) {
     const byId = new Map();
     for (const raw of Array.isArray(rawRegions) ? rawRegions : []) {
-      if (!raw) continue;
-      const relation = raw && typeof raw === "object" ?
-        (raw.state_id ?? raw.stateId ?? raw.province_id ?? raw.provinceId ?? raw.state ?? raw.province ?? raw) : raw;
-      const relationObject = relation && typeof relation === "object" && !Array.isArray(relation) ? relation : null;
-      const explicitId = getImsakiyemApiRelationId(relationObject || relation) ||
-        getImsakiyemApiRelationId(raw?._id ?? raw?.id ?? raw?.state_id ?? raw?.stateId);
-      const regionValue = raw && typeof raw === "object" ?
-        (raw.admin_region_tr ?? raw.adminRegionTr ?? raw.admin_region ?? raw.adminRegion ?? raw.region ?? raw.admin_region_name ?? raw.adminRegionName) : raw;
-      const nestedState = raw?.state ?? raw?.province ?? raw?.province_id ?? raw?.provinceId ??
-        raw?.state_info ?? raw?.stateInfo ?? relationObject;
-      const nestedStateObject = [raw?.state, raw?.province, raw?.province_id, raw?.provinceId,
-        raw?.state_info, raw?.stateInfo, relationObject]
-        .find(value => value && typeof value === "object" && !Array.isArray(value)) || null;
+      if (raw === undefined || raw === null) continue;
+      const isObject = typeof raw === "object" && !Array.isArray(raw);
+
+      // V2 country.admin_region commonly contains plain region-name strings.
+      // Never interpret a plain string such as "Dubai" as a state ID.
+      const explicitRelation = isObject
+        ? (raw.state_id ?? raw.stateId ?? raw.province_id ?? raw.provinceId)
+        : null;
+      const nestedRelation = isObject ? (raw.state ?? raw.province ?? null) : null;
+      const explicitId = getImsakiyemApiRelationId(explicitRelation) ||
+        (nestedRelation && typeof nestedRelation === "object"
+          ? getImsakiyemApiRelationId(nestedRelation)
+          : "") ||
+        (isObject ? getImsakiyemApiRelationId(raw._id ?? raw.id) : "");
+
+      const regionValue = isObject
+        ? (raw.admin_region_tr ?? raw.adminRegionTr ?? raw.admin_region ??
+          raw.adminRegion ?? raw.region ?? raw.admin_region_name ??
+          raw.adminRegionName ?? raw.name_tr ?? raw.nameTr ?? raw.name ??
+          raw.label ?? raw.title ?? raw.value)
+        : raw;
+      const nestedStateObject = [
+        isObject ? raw.state : null,
+        isObject ? raw.province : null,
+        isObject ? raw.state_info : null,
+        isObject ? raw.stateInfo : null,
+        isObject ? raw.province_info : null,
+        explicitRelation && typeof explicitRelation === "object" ? explicitRelation : null
+      ].find(value => value && typeof value === "object" && !Array.isArray(value)) || null;
+
       const tr = [
-        nestedState?.name_tr, nestedState?.nameTr, nestedState?.name,
-        raw?.state_name_tr, raw?.stateNameTr, raw?.province_name_tr, raw?.provinceNameTr,
-        raw?.name_tr, raw?.nameTr, raw?.state_name, raw?.stateName, raw?.province_name, raw?.provinceName,
-        getImsakiyemTurkishLabel(raw?.name), getImsakiyemTurkishLabel(raw?.label),
-        getImsakiyemTurkishLabel(raw?.title), getImsakiyemTurkishLabel(regionValue)
+        nestedStateObject?.name_tr, nestedStateObject?.nameTr, nestedStateObject?.name,
+        isObject ? raw.state_name_tr : null, isObject ? raw.stateNameTr : null,
+        isObject ? raw.province_name_tr : null, isObject ? raw.provinceNameTr : null,
+        isObject ? raw.name_tr : null, isObject ? raw.nameTr : null,
+        getImsakiyemTurkishLabel(isObject ? raw.name : null),
+        getImsakiyemTurkishLabel(isObject ? raw.label : null),
+        getImsakiyemTurkishLabel(isObject ? raw.title : null),
+        getImsakiyemTurkishLabel(regionValue)
       ].map(value => getImsakiyemTurkishLabel(value)).find(Boolean) || "";
+
       const en = [
         getImsakiyemEnglishObjectLabel(nestedStateObject),
-        raw?.state_name_en, raw?.stateNameEn, raw?.province_name_en, raw?.provinceNameEn,
-        raw?.name_en, raw?.nameEn, raw?.english_name, raw?.englishName,
-        getImsakiyemEnglishObjectLabel(raw?.name), getImsakiyemEnglishObjectLabel(raw?.label),
-        getImsakiyemEnglishObjectLabel(raw?.title), getImsakiyemEnglishObjectLabel(raw?.display_name),
-        getImsakiyemEnglishObjectLabel(raw?.displayName), getImsakiyemEnglishObjectLabel(raw?.translations),
-        getImsakiyemEnglishObjectLabel(raw?.names), getImsakiyemEnglishObjectLabel(raw?.localized_names),
-        getImsakiyemEnglishObjectLabel(raw?.name_translations), getImsakiyemEnglishObjectLabel(regionValue)
+        isObject ? raw.state_name_en : null, isObject ? raw.stateNameEn : null,
+        isObject ? raw.province_name_en : null, isObject ? raw.provinceNameEn : null,
+        isObject ? raw.name_en : null, isObject ? raw.nameEn : null,
+        isObject ? raw.english_name : null, isObject ? raw.englishName : null,
+        getImsakiyemEnglishObjectLabel(isObject ? raw.name : null),
+        getImsakiyemEnglishObjectLabel(isObject ? raw.label : null),
+        getImsakiyemEnglishObjectLabel(isObject ? raw.title : null),
+        getImsakiyemEnglishObjectLabel(isObject ? raw.translations : null),
+        getImsakiyemEnglishObjectLabel(isObject ? raw.names : null),
+        getImsakiyemEnglishObjectLabel(isObject ? raw.localized_names : null),
+        getImsakiyemEnglishObjectLabel(isObject ? raw.name_translations : null),
+        getImsakiyemEnglishObjectLabel(regionValue)
       ].map(value => typeof value === "string" ? value.trim() : getImsakiyemEnglishObjectLabel(value)).find(Boolean) || "";
+
       const displayTr = tr || getImsakiyemTurkishLabel(regionValue);
       const displayEn = en;
       const regionLabel = getImsakiyemTurkishLabel(regionValue) || displayTr;
-      const key = canonicalLocationNameKey(regionLabel || displayTr || (explicitId ? explicitId : ""));
+      const key = canonicalLocationNameKey(regionLabel || displayTr);
       if (!key || isNonAdministrativeLocationName(displayTr, displayEn, regionLabel)) continue;
+
       const apiAllRegions = ["tumbolgeler", "allregions", "alleregios"].includes(key);
-      if (!explicitId && !apiAllRegions) continue;
-      const identity = explicitId || "api-all-regions:" + key;
+      // Region strings are valid V2 options even when they have no state ID.
+      // They are queried later with the V2 region parameter.
+      const identity = explicitId || (apiAllRegions
+        ? "api-all-regions:" + key
+        : "api-region:" + key);
+
       if (byId.has(identity)) {
         const previous = byId.get(identity);
         if (!previous.nameEn && displayEn) { previous.nameEn = displayEn; previous.nameNl = displayEn; }
         if (!previous.nameTr && displayTr) { previous.nameTr = displayTr; previous.apiName = displayTr; }
         continue;
       }
+
       byId.set(identity, {
-        id: explicitId || identity, countryId: String(countryId), ...(explicitId ? { stateId: explicitId } : {}),
+        id: explicitId || identity,
+        countryId: String(countryId),
+        ...(explicitId ? { stateId: explicitId } : {}),
         sourceIds: explicitId ? { imsakiyem: explicitId } : {},
         apiName: displayTr, nameTr: displayTr, nameEn: displayEn, nameNl: displayEn,
         nameAliases: [...new Set([displayTr, displayEn, regionLabel].filter(Boolean))],
-        adminRegion: regionLabel, isAllRegions: apiAllRegions, locationKind: "state",
-        catalogSource: "imsakiyem", displayNames: {}
+        adminRegion: regionLabel,
+        isAllRegions: apiAllRegions,
+        locationKind: "state",
+        catalogSource: "imsakiyem",
+        displayNames: {}
       });
     }
     return [...byId.values()];
@@ -3427,6 +3465,7 @@ const DIYANET_ALL_LOCATIONS = [];
       const byId = new Map(states.filter(item => item.stateId).map(item => [String(item.stateId), item]));
       const uniqueByName = new Map();
       const ambiguousNames = new Set();
+      const matchedRegionOptions = new Set();
 
       for (const item of states) {
         const nameKey = canonicalLocationNameKey(item.nameTr || item.adminRegion || item.apiName);
@@ -3449,14 +3488,11 @@ const DIYANET_ALL_LOCATIONS = [];
           else candidateIdsByName.set(nameKey, key);
         }
 
-        // If admin_region supplied a different ID for the same unambiguous API
-        // region name, replace it with the state_id found on V2 district rows.
+        // Match country.admin_region by name to the authoritative district.state_id.
         if (!existing && nameKey && !ambiguousNames.has(nameKey)) {
           existing = uniqueByName.get(nameKey) || null;
           if (existing) {
-            for (const [oldKey, oldItem] of byId.entries()) {
-              if (oldItem === existing) byId.delete(oldKey);
-            }
+            matchedRegionOptions.add(existing);
             existing.id = key;
             existing.stateId = key;
             existing.sourceIds = { ...(existing.sourceIds || {}), imsakiyem: key };
@@ -3467,15 +3503,13 @@ const DIYANET_ALL_LOCATIONS = [];
         if (!existing) {
           existing = candidate;
           byId.set(key, existing);
-          if (nameKey && !ambiguousNames.has(nameKey)) uniqueByName.set(nameKey, existing);
-          continue;
         }
 
         if ((!existing.nameEn || existing.nameEn === existing.nameTr) && candidate.nameEn) {
           existing.nameEn = candidate.nameEn;
           existing.nameNl = candidate.nameEn;
         }
-        if ((!existing.nameTr || existing.nameTr === existing.nameEn) && candidate.nameTr) {
+        if ((!existing.nameTr || existing.nameTr === existing.nameEn || !existing.nameTr.trim()) && candidate.nameTr) {
           existing.nameTr = candidate.nameTr;
           existing.apiName = candidate.nameTr;
         }
@@ -3485,7 +3519,10 @@ const DIYANET_ALL_LOCATIONS = [];
         existing.sourceIds = { ...(existing.sourceIds || {}), imsakiyem: key };
       }
 
-      states = [...apiAllRegions, ...byId.values()];
+      const unlinkedApiRegions = states.filter(item =>
+        !item.isAllRegions && !item.stateId && !matchedRegionOptions.has(item)
+      );
+      states = [...apiAllRegions, ...unlinkedApiRegions, ...byId.values()];
     }
     if (isStale()) return [];
     state.states = states;
@@ -3557,7 +3594,9 @@ const DIYANET_ALL_LOCATIONS = [];
       getLocationSourceId(state.selectedCountry, "imsakiyem") ||
       state.selectedCountry.id || stateObj.countryId || ""
     ).trim();
-    const stateId = String(stateObj.stateId || stateObj.id || "").trim();
+    // Only an actual API relation ID may be sent as stateId.
+    // Synthetic UI IDs for plain admin_region strings must use the region filter.
+    const stateId = String(stateObj.stateId || "").trim();
     const regionName = String(
       stateObj.adminRegion || stateObj.nameTr || stateObj.apiName || stateObj.name || ""
     ).trim();
@@ -3587,9 +3626,7 @@ const DIYANET_ALL_LOCATIONS = [];
     const matchesState = item => {
       const rowStateId = getImsakiyemParentId(item, "state");
       const rowRegionKey = canonicalLocationNameKey(readRowStateName(item));
-      // Prefer the API relationship ID, but some country datasets store a
-      // different state key while exposing the matching admin-region label.
-      return (!!rowStateId && rowStateId === stateId) ||
+      return (!!stateId && !!rowStateId && rowStateId === stateId) ||
         (!!regionKey && !!rowRegionKey && rowRegionKey === regionKey);
     };
     const collect = (rows, scope) => {
@@ -3604,8 +3641,13 @@ const DIYANET_ALL_LOCATIONS = [];
             // those rows, but reject explicit relations pointing elsewhere.
             const rowStateId = getImsakiyemParentId(item, "state");
             if (rowStateId && rowStateId !== stateId) continue;
-          } else if (scope === "country" || scope === "region") {
+          } else if (scope === "country") {
             if (!matchesState(item)) continue;
+          } else if (scope === "region") {
+            const rowRegionKey = canonicalLocationNameKey(readRowStateName(item));
+            // The V2 region query already scopes the result. If the response
+            // also returns an explicit region label, verify it.
+            if (rowRegionKey && rowRegionKey !== regionKey) continue;
           }
           // For a stateId-scoped V2 response, the API query itself supplies
           // the parent scope when the response omits a duplicated relation field.
