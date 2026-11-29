@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: vakit-translation-api
+    name: malpertas2004-vakit-translation-api
     runtime: docker
     plan: free
     rootDir: translation-api
