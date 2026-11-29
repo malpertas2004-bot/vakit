@@ -3632,24 +3632,31 @@ const DIYANET_ALL_LOCATIONS = [];
     const collect = (rows, scope) => {
       const byId = new Map();
       for (const item of rows) {
-        if (!matchesCountry(item)) continue;
-        if (!isAllRegions) {
-          const rowStateId = getImsakiyemParentId(item, "state");
-          if (scope === "stateId") {
-            // The V2 endpoint has already filtered by the selected state ID.
-            // Some records omit state_id/admin_region in the response; accept
-            // those rows, but reject explicit relations pointing elsewhere.
-            const rowStateId = getImsakiyemParentId(item, "state");
-            if (rowStateId && rowStateId !== stateId) continue;
-          } else if (scope === "country") {
-            if (!matchesState(item)) continue;
-          } else if (scope === "region") {
-            // The documented V2 region parameter is the authoritative scope.
-            // District responses may omit or normalize their admin_region field.
-          }
-          // For a stateId-scoped V2 response, the API query itself supplies
-          // the parent scope when the response omits a duplicated relation field.
+        const rowCountryId = getImsakiyemParentId(item, "country");
+        const rowStateId = getImsakiyemParentId(item, "state");
+
+        if (scope === "country") {
+          // Country-only fallback has no server-side state scope, so retain
+          // strict parent checks and do not mix districts from other regions.
+          if (rowCountryId && rowCountryId !== countryId) continue;
+          if (!isAllRegions && !matchesState(item)) continue;
+        } else if (scope === "stateIdOnly") {
+          // This request is filtered by stateId only. Check country only when
+          // the response includes the relation; some V2 rows omit it.
+          if (rowCountryId && rowCountryId !== countryId) continue;
+          if (rowStateId && rowStateId !== stateId) continue;
+        } else if (scope === "countryStateId") {
+          // V2 has already filtered by both countryId and stateId.
+          // Validate explicit state relations but don't reject rows solely
+          // because a redundant country_id field is absent/different.
+          if (rowStateId && rowStateId !== stateId) continue;
+        } else if (scope === "region") {
+          // V2 has already filtered by countryId and admin_region. A response
+          // can omit country_id/state_id/admin_region; trust the server scope.
+          const rowRegionKey = canonicalLocationNameKey(readRowStateName(item));
+          if (rowRegionKey && rowRegionKey !== regionKey) continue;
         }
+
         const normalized = normalizeImsakiyemLocation(item, countryId, "district");
         if (!normalized || byId.has(normalized.id)) continue;
         byId.set(normalized.id, normalized);
@@ -3678,7 +3685,7 @@ const DIYANET_ALL_LOCATIONS = [];
           new URLSearchParams({ countryId, stateId }), null, isStale
         );
         if (isStale()) return [];
-        parsed = collect(rows, "stateId");
+        parsed = collect(rows, "countryStateId");
       } catch (error) {
         if (isStale()) return [];
         loadError = error;
