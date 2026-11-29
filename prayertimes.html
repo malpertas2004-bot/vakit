@@ -1639,6 +1639,22 @@ const DIYANET_ALL_LOCATIONS = [];
       .some(name => ["turkey", "turkiye"].includes(asciiFoldKey(name)));
   }
 
+  // Display Turkish province names without the API's administrative suffix.
+  // Keep apiName/nameTr intact so V2 region queries still use the original label.
+  function getLocationDisplaySourceName(location, sourceName) {
+    const label = String(sourceName || "");
+    if (location?.locationKind !== "state" || !isTurkeyCountry(state.selectedCountry)) {
+      return label;
+    }
+    const selectedCountryId = String(state.selectedCountry?.id || "");
+    const locationCountryId = String(location?.countryId || "");
+    if (selectedCountryId && locationCountryId && selectedCountryId !== locationCountryId) {
+      return label;
+    }
+    const lower = label.trim().toLocaleLowerCase("tr-TR");
+    return lower.endsWith(" ili") ? label.trim().slice(0, -4).trimEnd() : label;
+  }
+
   function getLocationApiRows(payload) {
     const queue = [payload];
     const seen = new Set();
@@ -1840,7 +1856,8 @@ const DIYANET_ALL_LOCATIONS = [];
     const worker = async () => {
       while (cursor < candidates.length) {
         const item = candidates[cursor++];
-        const source = fixTurkishText(item.nameTr || item.apiName || item.name || item.nameEn || "");
+        const rawSource = item.nameTr || item.apiName || item.name || item.nameEn || "";
+        const source = fixTurkishText(getLocationDisplaySourceName(item, rawSource));
         if (!source) continue;
         if (item.displayNames?.[target] && item.displayNames[target] !== source) continue;
         const cacheKey = target + "|" + source;
@@ -2105,8 +2122,9 @@ const DIYANET_ALL_LOCATIONS = [];
       // The API's Turkish label is the source. English and Dutch labels are
       // generated with the same Google Translate flow used for Hadith/Quran.
       const sourceName = obj.nameTr || obj.apiName || obj.name || obj.nameEn || obj.nameNl || "";
-      if (state.lang === "tr") return String(sourceName || "");
-      return String(obj.displayNames?.[state.lang] || sourceName || "");
+      const displaySourceName = getLocationDisplaySourceName(obj, sourceName);
+      if (state.lang === "tr") return displaySourceName;
+      return String(obj.displayNames?.[state.lang] || displaySourceName || "");
     }
     return String(obj.apiName || obj.name || obj.nameTr || obj.nameEn || obj.nameNl || "");
   }
