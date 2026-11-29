@@ -2394,6 +2394,25 @@ const DIYANET_ALL_LOCATIONS = [];
   const RELIGIOUS_TRANSLATION_CACHE = new Map();
   const GOOGLE_RELIGIOUS_TRANSLATION_CACHE = new Map();
 
+  // Server-side bridge runs both requested repositories without browser CORS:
+  // matheuss/google-translate-api first, ismalzikri/free-translate-api second.
+  const VAKIT_TRANSLATION_BACKEND_URL =
+    "https://vakit-translation-api.onrender.com/translate";
+
+  async function translateChunkWithRepositoryApis(text, from, to, signal) {
+    const response = await fetchJsonPostWithTimeout(
+      VAKIT_TRANSLATION_BACKEND_URL,
+      { text, from: from || "auto", to },
+      { signal, timeoutMs: 25000 }
+    );
+    const data = response.data;
+    const translated = String(data?.translatedText || data?.text || "").trim();
+    if (data?.status === false || !translated) {
+      throw new Error(data?.message || "Translation backend returned no text");
+    }
+    return translated;
+  }
+
   // Serialize translation-provider requests and leave a small gap between
   // calls. Location labels, Hadith and Quran share these public endpoints.
   let translationRequestChain = Promise.resolve();
@@ -2613,10 +2632,19 @@ const DIYANET_ALL_LOCATIONS = [];
         if (signal && signal.aborted) throw new Error("Translation aborted");
         let translated;
         try {
-          translated = await translateChunkWithMyMemory(chunk, from, to, signal);
-        } catch (primaryError) {
-          if (signal && signal.aborted) throw primaryError;
-          translated = await translateChunkWithGoogleFallback(chunk, from, to, signal);
+          // The deployed bridge automatically tries matheuss/google-translate-api
+          // and then ismalzikri/free-translate-api on its server.
+          translated = await translateChunkWithRepositoryApis(chunk, from, to, signal);
+        } catch (repositoryError) {
+          if (signal && signal.aborted) throw repositoryError;
+          // Keep the existing browser-side providers as a last-resort fallback
+          // until the translation bridge is deployed or if it is unavailable.
+          try {
+            translated = await translateChunkWithMyMemory(chunk, from, to, signal);
+          } catch (primaryError) {
+            if (signal && signal.aborted) throw primaryError;
+            translated = await translateChunkWithGoogleFallback(chunk, from, to, signal);
+          }
         }
         translatedChunks.push(translated);
       }
