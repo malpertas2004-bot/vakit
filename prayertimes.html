@@ -1206,6 +1206,7 @@ details.nav-item > summary:hover{background:#163b30}
       refresh: "Vakitleri yenile",
       fetchingFor: "{city} için namaz vakitleri alınıyor…",
       updatedStatus: "Vakitler güncellendi ({source}).",
+      hourlyCheckStatus: "Saat başı kontrol aktif · Cihaz saati: {deviceTime} · Yerel saat: {localTime}",
       fetchErr: "Vakitler alınamadı. Bağlantınızı kontrol edip “Vakitleri yenile” düğmesine dokunun.",
       hijriPrefix: "Hicri: ",
       prayers: { Fajr: "İmsak", Sunrise: "Güneş", Dhuhr: "Öğle", Asr: "İkindi", Maghrib: "Akşam", Isha: "Yatsı" },
@@ -1358,6 +1359,7 @@ details.nav-item > summary:hover{background:#163b30}
       refresh: "Refresh times",
       fetchingFor: "Fetching prayer times for {city}…",
       updatedStatus: "Times updated ({source}).",
+      hourlyCheckStatus: "Hourly check active · Device time: {deviceTime} · Local time: {localTime}",
       fetchErr: "Could not fetch prayer times. Check your connection and tap “Refresh times”.",
       hijriPrefix: "Hijri: ",
       prayers: { Fajr: "Fajr (Imsak)", Sunrise: "Sunrise", Dhuhr: "Dhuhr", Asr: "Asr", Maghrib: "Maghrib", Isha: "Isha" },
@@ -1510,6 +1512,7 @@ details.nav-item > summary:hover{background:#163b30}
       refresh: "Tijden vernieuwen",
       fetchingFor: "Gebedstijden ophalen voor {city}…",
       updatedStatus: "Tijden bijgewerkt ({source}).",
+      hourlyCheckStatus: "Uurlijkse controle actief · Apparaattijd: {deviceTime} · Lokale tijd: {localTime}",
       fetchErr: "Kan gebedstijden niet ophalen. Controleer uw verbinding en tik op “Tijden vernieuwen”.",
       hijriPrefix: "Hijri: ",
       prayers: { Fajr: "Fadjr (Imsak)", Sunrise: "Zonsopgang", Dhuhr: "Dhuhr", Asr: "Asr", Maghrib: "Maghrib", Isha: "Isha" },
@@ -2620,6 +2623,14 @@ const DIYANET_ALL_LOCATIONS = [];
     return new Intl.DateTimeFormat(I18N[state.lang].locale, {
       timeZone: state.zone, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
     }).format(new Date());
+  }
+
+  function renderUpdatedStatus() {
+    if (state.lastStatusType !== "updated") return;
+    $("status").textContent = `${t("updatedStatus", state.lastStatusMeta)} ${t("hourlyCheckStatus", {
+      deviceTime: formatDeviceClock(),
+      localTime: formatClock()
+    })}`;
   }
 
   function cleanTime(s) {
@@ -4577,7 +4588,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
 
     state.lastStatusType = "updated";
     state.lastStatusMeta = { source: res.sourceLabel, hour: p.hour };
-    $("status").textContent = t("updatedStatus", state.lastStatusMeta);
+    renderUpdatedStatus();
 
     updateApiInfoUI({
       providerName: res.providerName,
@@ -6221,7 +6232,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     }
 
     if (state.lastStatusType === "updated") {
-      $("status").textContent = t("updatedStatus", state.lastStatusMeta);
+      renderUpdatedStatus();
     } else if (state.lastStatusType === "error") {
       $("status").textContent = `${t("fetchErr")} (${state.lastStatusMeta.msg || ""})`;
     } else {
@@ -6258,6 +6269,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     const nowMs = Date.now();
     $("deviceClock").textContent = formatDeviceClock();
     $("clock").textContent = formatClock();
+    renderUpdatedStatus();
     updateQuoteTimers(nowMs);
 
     const p = localParts();
