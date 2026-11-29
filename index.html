@@ -1899,6 +1899,8 @@ const DIYANET_ALL_LOCATIONS = [];
     soundEnabled: false,
     lastPlayedStamp: "",
     lastHourlyCheck: "",
+    lastHourlyCheckDeviceTime: "",
+    lastHourlyCheckLocalTime: "",
     lastStatusType: "missing",
     lastStatusMeta: {},
     nextHadithAt: Date.now() + QUOTE_ROTATE_MS,
@@ -2613,24 +2615,27 @@ const DIYANET_ALL_LOCATIONS = [];
     }).format(date);
   }
 
-  function formatDeviceClock() {
+  function formatDeviceClock(date = new Date()) {
     return new Intl.DateTimeFormat(I18N[state.lang].locale, {
       hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
-    }).format(new Date());
+    }).format(date);
   }
 
-  function formatClock() {
+  function formatClock(date = new Date()) {
     return new Intl.DateTimeFormat(I18N[state.lang].locale, {
       timeZone: state.zone, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
-    }).format(new Date());
+    }).format(date);
   }
 
   function renderUpdatedStatus() {
     if (state.lastStatusType !== "updated") return;
-    $("status").textContent = `${t("updatedStatus", state.lastStatusMeta)} ${t("hourlyCheckStatus", {
-      deviceTime: formatDeviceClock(),
-      localTime: formatClock()
-    })}`;
+    const hourlyStatus = state.lastHourlyCheckDeviceTime && state.lastHourlyCheckLocalTime
+      ? ` ${t("hourlyCheckStatus", {
+          deviceTime: state.lastHourlyCheckDeviceTime,
+          localTime: state.lastHourlyCheckLocalTime
+        })}`
+      : "";
+    $("status").textContent = `${t("updatedStatus", state.lastStatusMeta)}${hourlyStatus}`;
   }
 
   function cleanTime(s) {
@@ -4523,6 +4528,12 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
       return;
     }
 
+    if (silentHourly) {
+      const checkedAt = new Date();
+      state.lastHourlyCheckDeviceTime = formatDeviceClock(checkedAt);
+      state.lastHourlyCheckLocalTime = formatClock(checkedAt);
+    }
+
     const signal = renewSignal("prayer");
     const distName = getLocalizedLocationName(state.selectedDistrict, "district");
     if (!silentHourly || !state.todayData) $("status").textContent = t("fetchingFor", { city: distName });
@@ -6269,7 +6280,6 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     const nowMs = Date.now();
     $("deviceClock").textContent = formatDeviceClock();
     $("clock").textContent = formatClock();
-    renderUpdatedStatus();
     updateQuoteTimers(nowMs);
 
     const p = localParts();
