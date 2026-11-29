@@ -3651,10 +3651,9 @@ const DIYANET_ALL_LOCATIONS = [];
           // because a redundant country_id field is absent/different.
           if (rowStateId && rowStateId !== stateId) continue;
         } else if (scope === "region") {
-          // V2 has already filtered by countryId and admin_region. A response
-          // can omit country_id/state_id/admin_region; trust the server scope.
-          const rowRegionKey = canonicalLocationNameKey(readRowStateName(item));
-          if (rowRegionKey && rowRegionKey !== regionKey) continue;
+          // V2 has already filtered by countryId and admin_region.
+          // Trust that documented filter; response region labels may be
+          // normalized differently across countries.
         }
 
         const normalized = normalizeImsakiyemLocation(item, countryId, "district");
