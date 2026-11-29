@@ -122,23 +122,6 @@ main{max-width:620px;margin:0 auto}
 }
 .remain{color:var(--gold);font-size:14px;white-space:nowrap}
 
-.progress-track{
-  width:100%;
-  height:5px;
-  background:rgba(8,27,23,.55);
-  border-radius:999px;
-  overflow:hidden;
-  margin-top:10px;
-  border:1px solid rgba(49,86,75,.45);
-}
-.progress-fill{
-  height:100%;
-  width:0%;
-  background:linear-gradient(90deg,var(--gold),var(--ok));
-  border-radius:999px;
-  transition:width .4s ease;
-}
-
 .list{margin-top:16px}
 .prayer{
   display:flex;
@@ -625,9 +608,6 @@ details.nav-item > summary:hover{background:#163b30}
     <div class="countrow">
       <div class="count" id="countdown">--:--:--</div>
       <div class="remain" id="remainLabel">kald&#305;</div>
-    </div>
-    <div class="progress-track" aria-hidden="true">
-      <div class="progress-fill" id="prayerProgress"></div>
     </div>
     <div class="list" id="prayerList" aria-live="polite"></div>
     <div class="actions">
@@ -2659,18 +2639,28 @@ const DIYANET_ALL_LOCATIONS = [];
     return str.split(" ")[0].slice(0, 5);
   }
 
-  function targetDate(time, dayOffset = 0) {
-    const [h, m] = time.split(":").map(Number);
-    const p = localParts();
+  function targetDate(time, dayOffset = 0, referenceMs = Date.now()) {
+    const match = String(time || "").match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return NaN;
+    const h = Number(match[1]);
+    const m = Number(match[2]);
+    if (h < 0 || h > 23 || m < 0 || m > 59) return NaN;
+
+    // Use one reference timestamp for both the current local date and the
+    // countdown calculation. This avoids a midnight/prayer-boundary race.
+    const p = localParts(new Date(referenceMs));
     const base = new Date(Date.UTC(+p.year, +p.month - 1, +p.day + dayOffset, h, m, 0));
     let guess = base.getTime();
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 6; i++) {
       const parts = new Intl.DateTimeFormat("en-GB", {
         timeZone: state.zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23"
       }).formatToParts(new Date(guess));
-      const hh = +parts.find(x => x.type === "hour").value;
-      const mm = +parts.find(x => x.type === "minute").value;
-      guess += (h * 60 + m - hh * 60 - mm) * 60000;
+      const hh = Number(parts.find(x => x.type === "hour")?.value);
+      const mm = Number(parts.find(x => x.type === "minute")?.value);
+      if (!Number.isFinite(hh) || !Number.isFinite(mm)) return NaN;
+      const adjustment = (h * 60 + m - hh * 60 - mm) * 60000;
+      if (!adjustment) break;
+      guess += adjustment;
     }
     return guess;
   }
@@ -4565,6 +4555,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
       times: PRAYER_ORDER.map(k => ({ name: I18N[state.lang].prayers[k], time: res.mapped[k], key: k }))
     };
     state.lastRenderedEmptySig = "";
+    state._lastNextPrayerKey = "";
 
     $("liveDot").classList.add("synced");
     $("hijri").textContent = res.hijri ? `${t("hijriPrefix")}${res.hijri}` : "";
@@ -5874,7 +5865,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
       `<div class="prayer"><span>${escapeHtml(I18N[state.lang].prayers[k])}</span><span class="time">--:--</span></div>`
     ).join("");
     $("countdown").textContent = "--:--:--";
-    $("prayerProgress").style.width = "0%";
+    state._lastNextPrayerKey = "";
     $("hijri").textContent = "";
 
     if (!state.selectedDistrict && !state.selectedApiMode) {
@@ -5886,35 +5877,54 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     }
   }
 
-  function nextPrayerInfo() {
-    if (!state.todayData) return null;
-    const now = Date.now();
-    const times = state.todayData.times;
-    for (let i = 0; i < times.length; i++) {
-      const at = targetDate(times[i].time, 0);
-      if (at > now) {
-        const prevAt = i > 0 ? targetDate(times[i - 1].time, 0) : targetDate(times[times.length - 1].time, -1);
-        return { ...times[i], at, prevAt };
-      }
+  function nextPrayerInfo(nowMs = Date.now()) {
+    if (!state.todayData || !Array.isArray(state.todayData.times)) return null;
+
+    // Build actual timestamps in the selected city's timezone, then sort them.
+    // This also tolerates providers returning prayer fields in a different order.
+    const todayEntries = state.todayData.times.map((item, index) => {
+      const at = targetDate(item?.time, 0, nowMs);
+      return Number.isFinite(at) ? { ...item, at, _order: index } : null;
+    }).filter(Boolean).sort((a, b) => a.at - b.at || a._order - b._order);
+
+    if (!todayEntries.length) return null;
+
+    const nextIndex = todayEntries.findIndex(item => item.at > nowMs);
+    if (nextIndex >= 0) {
+      const previous = nextIndex > 0
+        ? todayEntries[nextIndex - 1].at
+        : targetDate(todayEntries[todayEntries.length - 1].time, -1, nowMs);
+      return { ...todayEntries[nextIndex], prevAt: previous };
     }
-    const first = times[0];
-    const last = times[times.length - 1];
-    return { ...first, at: targetDate(first.time, 1), prevAt: targetDate(last.time, 0) };
+
+    // All of today's prayers have passed: continue with the first prayer tomorrow.
+    const tomorrowEntries = state.todayData.times.map((item, index) => {
+      const at = targetDate(item?.time, 1, nowMs);
+      return Number.isFinite(at) ? { ...item, at, _order: index } : null;
+    }).filter(Boolean).sort((a, b) => a.at - b.at || a._order - b._order);
+
+    if (!tomorrowEntries.length) return null;
+    return {
+      ...tomorrowEntries[0],
+      prevAt: todayEntries[todayEntries.length - 1].at
+    };
   }
 
-  function renderList() {
+  function renderList(nowMs = Date.now()) {
     if (!state.todayData) {
       renderEmptyPrayerPlaceholder();
       return;
     }
-    const nxt = nextPrayerInfo();
+    const nxt = nextPrayerInfo(nowMs);
+    state._lastNextPrayerKey = nxt?.key || "";
     $("prayerList").innerHTML = state.todayData.times.map(p =>
       `<div class="prayer ${nxt && p.key === nxt.key ? "active" : ""}"><span>${escapeHtml(p.name)}</span><span class="time">${escapeHtml(p.time)}</span></div>`
     ).join("");
   }
 
   function fmtDuration(ms) {
-    const s = Math.max(0, Math.floor(ms / 1000));
+    // Round up so a positive remainder never appears as "00:00:00".
+    const s = Math.max(0, Math.ceil(Number(ms) / 1000));
     const h = Math.floor(s / 3600);
     const m = Math.floor((s % 3600) / 60);
     const r = s % 60;
@@ -6247,15 +6257,13 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
       return;
     }
 
-    const nxt = nextPrayerInfo();
+    const nxt = nextPrayerInfo(nowMs);
     if (nxt) {
       $("nextName").textContent = `${t("nextPrefix")}${nxt.name} (${nxt.time})`;
-      const diff = nxt.at - nowMs;
-      $("countdown").textContent = fmtDuration(diff);
-      const span = Math.max(1, nxt.at - nxt.prevAt);
-      const pct = Math.max(0, Math.min(100, ((nowMs - nxt.prevAt) / span) * 100));
-      $("prayerProgress").style.width = `${pct.toFixed(1)}%`;
-      if (diff < 500) renderList();
+      $("countdown").textContent = fmtDuration(nxt.at - nowMs);
+      if (state._lastNextPrayerKey !== nxt.key) renderList(nowMs);
+    } else {
+      $("countdown").textContent = "--:--:--";
     }
     checkAdhan();
   }
