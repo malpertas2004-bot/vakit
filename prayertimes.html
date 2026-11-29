@@ -5193,18 +5193,23 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
   }
 
   function resolveApiOriginalLanguage(result, fallbackLang = state.lang) {
-    const raw = String(result?.sourceLanguage || "").trim().toLowerCase().replace(/_/g, "-");
+    const text = String(result?.text || "");
     const aliases = {
-      arabic: "ar", ar: "ar", english: "en", eng: "en", en: "en",
+      arabic: "ar", ar: "ar, english: "en", eng: "en", en: "en",
       turkish: "tr", tur: "tr", tr: "tr", dutch: "nl", nld: "nl", nl: "nl",
       indonesian: "id", urdu: "ur"
     };
+    const raw = String(result?.sourceLanguage || "").trim().toLowerCase().replace(/_/g, "-");
     const declared = aliases[raw] || raw.split("-")[0];
-    if (/^[a-z]{2,3}$/.test(declared)) return declared;
-    const text = String(result?.text || "");
+
+    // Confirm the language from the actual source text first. Some quote APIs
+    // use a generic "text" field while their language metadata describes the
+    // edition rather than the returned text itself.
     if (/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/u.test(text)) return "ar";
     if (/[ğüşöçıİĞÜŞÖÇ]/u.test(text)) return "tr";
-    return ["tr", "en", "nl"].includes(fallbackLang) ? fallbackLang : "auto";
+    if (/^[a-z]{2,3}$/.test(declared) && declared !== "aut") return declared;
+    return ["tr", "en", "nl", "ar", "id", "ur", "hi"].includes(fallbackLang)
+      ? fallbackLang : "en";
   }
 
   function applyApiOriginalTextLanguage(element, lang) {
@@ -5267,7 +5272,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
       if (signal.aborted) return;
 
       state.hadithOriginalText = result.text;
-      state.hadithOriginalLang = resolveApiOriginalLanguage(result);
+      state.hadithOriginalLang = resolveApiOriginalLanguage(result, "auto");
       $("hadithText").textContent = result.text;
       applyApiOriginalTextLanguage($("hadithText"), state.hadithOriginalLang);
       const ms = Math.round(performance.now() - started);
@@ -6024,14 +6029,22 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     if (button) { button.disabled = true; button.textContent = t("translationInProgress"); }
     if (status) status.textContent = t("translationInProgress");
     try {
-      const sourceLang = String(state[config.sourceLangKey] || "auto").toLowerCase();
-      const translated = await translateReligiousTextWithGoogle(original, sourceLang, target, signal);
+      const declaredSource = String(state[config.sourceLangKey] || "auto").toLowerCase();
+      const sourceLang = resolveApiOriginalLanguage({
+        text: original,
+        sourceLanguage: declaredSource
+      }, "en");
+
+      // Restore the shared translator used by the earlier working version:
+      // MyMemory per chunk first, Google Translate as automatic fallback.
+      const translated = await translateReligiousText(original, sourceLang, target, signal);
       if (signal.aborted || state[config.sourceKey] !== original) return;
       if (output) { output.textContent = translated; output.hidden = false; output.lang = target; }
       if (status) status.textContent = t("translationReady");
     } catch (error) {
       if (signal.aborted) return;
-      if (status) status.textContent = t("translationFailed");
+      const reason = String(error?.message || "").replace(/\s+/g, " ").slice(0, 100);
+      if (status) status.textContent = t("translationFailed") + (reason ? " (" + reason + ")" : "");
     } finally {
       if (!signal.aborted) {
         if (button) { button.disabled = false; button.textContent = t("translateButton"); }
