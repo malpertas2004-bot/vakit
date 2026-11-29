@@ -3700,7 +3700,7 @@ const DIYANET_ALL_LOCATIONS = [];
           new URLSearchParams({ stateId }), null, isStale
         );
         if (isStale()) return [];
-        parsed = collect(rows, "stateId");
+        parsed = collect(rows, "stateIdOnly");
       } catch (error) {
         if (isStale()) return [];
         loadError = loadError || error;
