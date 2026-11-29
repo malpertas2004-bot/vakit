@@ -3157,14 +3157,17 @@ const DIYANET_ALL_LOCATIONS = [];
     const byId = new Map();
     for (const raw of Array.isArray(rawRegions) ? rawRegions : []) {
       if (!raw) continue;
-      const relation = raw && typeof raw === "object" ? (raw.state_id ?? raw.stateId ?? raw.state ?? raw.province ?? raw) : raw;
+      const relation = raw && typeof raw === "object" ?
+        (raw.state_id ?? raw.stateId ?? raw.province_id ?? raw.provinceId ?? raw.state ?? raw.province ?? raw) : raw;
       const relationObject = relation && typeof relation === "object" && !Array.isArray(relation) ? relation : null;
       const explicitId = getImsakiyemApiRelationId(relationObject || relation) ||
         getImsakiyemApiRelationId(raw?._id ?? raw?.id ?? raw?.state_id ?? raw?.stateId);
       const regionValue = raw && typeof raw === "object" ?
         (raw.admin_region_tr ?? raw.adminRegionTr ?? raw.admin_region ?? raw.adminRegion ?? raw.region ?? raw.admin_region_name ?? raw.adminRegionName) : raw;
-      const nestedState = raw?.state ?? raw?.province ?? raw?.state_info ?? raw?.stateInfo ?? relationObject;
-      const nestedStateObject = [raw?.state, raw?.province, raw?.state_info, raw?.stateInfo, relationObject]
+      const nestedState = raw?.state ?? raw?.province ?? raw?.province_id ?? raw?.provinceId ??
+        raw?.state_info ?? raw?.stateInfo ?? relationObject;
+      const nestedStateObject = [raw?.state, raw?.province, raw?.province_id, raw?.provinceId,
+        raw?.state_info, raw?.stateInfo, relationObject]
         .find(value => value && typeof value === "object" && !Array.isArray(value)) || null;
       const tr = [
         nestedState?.name_tr, nestedState?.nameTr, nestedState?.name,
@@ -3211,7 +3214,8 @@ const DIYANET_ALL_LOCATIONS = [];
   function getImsakiyemDistrictStateRecords(rows) {
     const records = new Map();
     for (const district of Array.isArray(rows) ? rows : []) {
-      const relation = district?.state_id ?? district?.stateId ?? district?.state ?? district?.province ?? district?.province_id;
+      const relation = district?.state_id ?? district?.stateId ?? district?.province_id ??
+        district?.provinceId ?? district?.state ?? district?.province;
       const stateId = getImsakiyemApiRelationId(relation);
       if (!stateId) continue;
       const stateObject = [district?.state_id, district?.stateId, district?.state,
