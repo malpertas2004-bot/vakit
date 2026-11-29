@@ -1,7 +1,9 @@
 services:
   - type: web
     name: malpertas2004-vakit-translation-api
+    branch: main
     runtime: docker
+    autoDeployTrigger: commit
     plan: free
     rootDir: translation-api
     dockerfilePath: ./Dockerfile
