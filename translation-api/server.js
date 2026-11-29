@@ -7,6 +7,7 @@ const translateWithMatheuss = require("google-translate-api");
 
 const app = express();
 const PORT = Number(process.env.PORT || 8080);
+app.set("trust proxy", 1);
 // Public translation endpoint: allow the static GitHub Pages site and
 // avoid browser preflight failures caused by origin/preview host variations.
 app.use((req, res, next) => {
