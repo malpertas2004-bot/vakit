@@ -3169,7 +3169,7 @@ const DIYANET_ALL_LOCATIONS = [];
         (nestedRelation && typeof nestedRelation === "object"
           ? getImsakiyemApiRelationId(nestedRelation)
           : "") ||
-        (isObject ? getImsakiyemApiRelationId(raw._id ?? raw.id) : "");
+        "";
 
       const regionValue = isObject
         ? (raw.admin_region_tr ?? raw.adminRegionTr ?? raw.admin_region ??
@@ -3644,10 +3644,8 @@ const DIYANET_ALL_LOCATIONS = [];
           } else if (scope === "country") {
             if (!matchesState(item)) continue;
           } else if (scope === "region") {
-            const rowRegionKey = canonicalLocationNameKey(readRowStateName(item));
-            // The V2 region query already scopes the result. If the response
-            // also returns an explicit region label, verify it.
-            if (rowRegionKey && rowRegionKey !== regionKey) continue;
+            // The documented V2 region parameter is the authoritative scope.
+            // District responses may omit or normalize their admin_region field.
           }
           // For a stateId-scoped V2 response, the API query itself supplies
           // the parent scope when the response omits a duplicated relation field.
