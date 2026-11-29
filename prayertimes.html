@@ -2620,16 +2620,18 @@ const DIYANET_ALL_LOCATIONS = [];
     }).format(date);
   }
 
-  function formatDeviceClock(date = new Date()) {
-    return new Intl.DateTimeFormat(I18N[state.lang].locale, {
-      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
-    }).format(date);
+  function formatDeviceClock(date = new Date(), includeSeconds = true) {
+    const options = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+    if (includeSeconds) options.second = "2-digit";
+    return new Intl.DateTimeFormat(I18N[state.lang].locale, options).format(date);
   }
 
-  function formatClock(date = new Date()) {
-    return new Intl.DateTimeFormat(I18N[state.lang].locale, {
-      timeZone: state.zone, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
-    }).format(date);
+  function formatClock(date = new Date(), includeSeconds = true) {
+    const options = {
+      timeZone: state.zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    };
+    if (includeSeconds) options.second = "2-digit";
+    return new Intl.DateTimeFormat(I18N[state.lang].locale, options).format(date);
   }
 
   function renderUpdatedStatus() {
@@ -4535,8 +4537,8 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
 
     if (silentHourly) {
       const checkedAt = new Date();
-      state.lastHourlyCheckDeviceTime = formatDeviceClock(checkedAt);
-      state.lastHourlyCheckLocalTime = formatClock(checkedAt);
+      state.lastHourlyCheckDeviceTime = formatDeviceClock(checkedAt, false);
+      state.lastHourlyCheckLocalTime = formatClock(checkedAt, false);
     }
 
     const signal = renewSignal("prayer");
