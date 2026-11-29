@@ -2404,7 +2404,7 @@ const DIYANET_ALL_LOCATIONS = [];
       VAKIT_TRANSLATION_BACKEND_URL,
       { text, from: from || "auto", to },
       // Render free instances can need time to wake up after inactivity.
-      { signal, timeoutMs: 120000 }
+      { signal, timeoutMs: 150000 }
     );
     const data = response.data;
     const translated = String(data?.translatedText || data?.text || "").trim();
