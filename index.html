@@ -3280,17 +3280,20 @@ const DIYANET_ALL_LOCATIONS = [];
         throw new Error(getImsakiyemApiErrorMessage(response.data, "İmsakiyem ilçe listesi alınamadı."));
       }
       const rows = getImsakiyemApiRows(response.data, "districts");
+      let addedThisPage = 0;
       for (const item of rows) {
         const id = getImsakiyemApiRelationId(item?._id ?? item?.id ?? item?.districtId ?? item?.district_id);
         const key = id || JSON.stringify(item);
         if (seenIds.has(key)) continue;
         seenIds.add(key);
         allRows.push(item);
+        addedThisPage += 1;
       }
       const pagination = getImsakiyemPagination(response.data);
       if (pagination?.totalPages) {
         if (page >= pagination.totalPages) break;
-      } else if (rows.length < 500) {
+      } else if (rows.length === 0 || addedThisPage === 0) {
+        // Stop if the API ignores pagination and repeats the previous page.
         break;
       }
     }
@@ -3596,7 +3599,11 @@ const DIYANET_ALL_LOCATIONS = [];
         if (!isAllRegions) {
           const rowStateId = getImsakiyemParentId(item, "state");
           if (scope === "stateId") {
-            if (!matchesState(item)) continue;
+            // The V2 endpoint has already filtered by the selected state ID.
+            // Some records omit state_id/admin_region in the response; accept
+            // those rows, but reject explicit relations pointing elsewhere.
+            const rowStateId = getImsakiyemParentId(item, "state");
+            if (rowStateId && rowStateId !== stateId) continue;
           } else if (scope === "country" || scope === "region") {
             if (!matchesState(item)) continue;
           }
