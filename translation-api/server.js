@@ -19,8 +19,20 @@ app.set("trust proxy", 1);
 
 app.use((req, res, next) => {
   const origin = req.get("origin");
+  let allowed = !origin || ALLOWED_ORIGINS.has(origin);
 
-  if (origin && !ALLOWED_ORIGINS.has(origin)) {
+  // Permit GitHub Pages project origins while still denying unrelated sites.
+  if (origin && !allowed) {
+    try {
+      const parsed = new URL(origin);
+      allowed = parsed.protocol === "https:" &&
+        (parsed.hostname === "github.io" || parsed.hostname.endsWith(".github.io"));
+    } catch (_) {
+      allowed = false;
+    }
+  }
+
+  if (!allowed) {
     return res.status(403).json({ status: false, message: "Origin not allowed" });
   }
 
@@ -29,7 +41,8 @@ app.use((req, res, next) => {
     res.setHeader("Vary", "Origin");
   }
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept");
+  res.setHeader("Access-Control-Max-Age", "86400");
   res.setHeader("Cache-Control", "no-store");
 
   if (req.method === "OPTIONS") return res.sendStatus(204);
@@ -105,9 +118,14 @@ async function translateWithFreeApi(text, to) {
   throw lastError || new Error("free-translate-api unavailable");
 }
 
+app.get("/", (_req, res) => {
+  res.json({ service: "Vakit translation API", status: "running", health: "/health" });
+});
+
 app.get("/health", (_req, res) => {
   res.json({
     status: true,
+    service: "Vakit translation API",
     providers: {
       matheussGoogleTranslate: true,
       ismalzikriFreeTranslate: freeTranslateAvailable
