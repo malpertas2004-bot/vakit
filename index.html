@@ -3537,8 +3537,11 @@ const DIYANET_ALL_LOCATIONS = [];
     };
     const matchesState = item => {
       const rowStateId = getImsakiyemParentId(item, "state");
-      if (rowStateId) return rowStateId === stateId;
-      return !!regionKey && canonicalLocationNameKey(readRowStateName(item)) === regionKey;
+      const rowRegionKey = canonicalLocationNameKey(readRowStateName(item));
+      // Prefer the API relationship ID, but some country datasets store a
+      // different state key while exposing the matching admin-region label.
+      return (!!rowStateId && rowStateId === stateId) ||
+        (!!regionKey && !!rowRegionKey && rowRegionKey === regionKey);
     };
     const collect = (rows, scope) => {
       const byId = new Map();
@@ -3546,8 +3549,8 @@ const DIYANET_ALL_LOCATIONS = [];
         if (!matchesCountry(item)) continue;
         if (!isAllRegions) {
           const rowStateId = getImsakiyemParentId(item, "state");
-          if (rowStateId) {
-            if (stateId && rowStateId !== stateId) continue;
+          if (scope === "stateId") {
+            if (rowStateId && stateId && rowStateId !== stateId) continue;
           } else if (scope === "country" || scope === "region") {
             if (!matchesState(item)) continue;
           }
@@ -3586,6 +3589,21 @@ const DIYANET_ALL_LOCATIONS = [];
       } catch (error) {
         if (isStale()) return [];
         loadError = error;
+      }
+    }
+
+    // Some V2 deployments expect stateId without the countryId parameter.
+    // Retry that exact state ID before falling back to the region name.
+    if (!parsed.length && !isAllRegions && stateId) {
+      try {
+        const rows = await fetchImsakiyemDistrictPages(
+          new URLSearchParams({ stateId }), null, isStale
+        );
+        if (isStale()) return [];
+        parsed = collect(rows, "stateId");
+      } catch (error) {
+        if (isStale()) return [];
+        loadError = loadError || error;
       }
     }
 
