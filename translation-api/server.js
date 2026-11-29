@@ -97,6 +97,8 @@ app.get("/health", (_req, res) => {
   res.json({
     status: true,
     service: "Vakit translation API",
+    revision: "dual-provider-test-route-v2",
+    routes: ["/health", "/test", "/translate"],
     providers: {
       matheussGoogleTranslate: true,
       ismalzikriFreeTranslate: freeTranslateAvailable
