@@ -2391,28 +2391,7 @@ const DIYANET_ALL_LOCATIONS = [];
     }
   }
 
-  const RELIGIOUS_TRANSLATION_CACHE = new Map();
   const GOOGLE_RELIGIOUS_TRANSLATION_CACHE = new Map();
-
-  // Server-side bridge runs both requested repositories without browser CORS:
-  // matheuss/google-translate-api first, ismalzikri/free-translate-api second.
-  const VAKIT_TRANSLATION_BACKEND_URL =
-    "https://malpertas2004-vakit-translation-api.onrender.com/translate";
-
-  async function translateChunkWithRepositoryApis(text, from, to, signal) {
-    const response = await fetchJsonPostWithTimeout(
-      VAKIT_TRANSLATION_BACKEND_URL,
-      { text, from: from || "auto", to },
-      // Render free instances can need time to wake up after inactivity.
-      { signal, timeoutMs: 150000 }
-    );
-    const data = response.data;
-    const translated = String(data?.translatedText || data?.text || "").trim();
-    if (data?.status === false || !translated) {
-      throw new Error(data?.message || "Translation backend returned no text");
-    }
-    return translated;
-  }
 
   // Serialize translation-provider requests and leave a small gap between
   // calls. Location labels, Hadith and Quran share these public endpoints.
@@ -2450,7 +2429,6 @@ const DIYANET_ALL_LOCATIONS = [];
     } catch (_) {}
   }
 
-  restoreTranslationCache(RELIGIOUS_TRANSLATION_CACHE, "vakit.translation.religious.v1");
   restoreTranslationCache(GOOGLE_RELIGIOUS_TRANSLATION_CACHE, "vakit.translation.google.v1");
 
   function translationRetryDelay(error, attempt) {
@@ -2609,57 +2587,8 @@ const DIYANET_ALL_LOCATIONS = [];
   }
 
   async function translateReligiousText(rawText, fromLang, toLang, signal) {
-    const original = String(rawText ?? "");
-    const from = String(fromLang || "tr").toLowerCase();
-    const to = String(toLang || "tr").toLowerCase();
-    if (!original || from === to || !["tr","en","nl","ar","id","ur","hi"].includes(from) || !["tr","en","nl"].includes(to)) {
-      return original;
-    }
-
-    const cacheKey = from + "|" + to + "|" + original;
-    if (RELIGIOUS_TRANSLATION_CACHE.has(cacheKey)) return RELIGIOUS_TRANSLATION_CACHE.get(cacheKey);
-
-    const translatedLines = [];
-    const lines = original.split(/(\r?\n)/);
-    for (const line of lines) {
-      if (signal && signal.aborted) throw new Error("Translation aborted");
-      if (!line || /^\r?\n$/.test(line) || !line.trim()) {
-        translatedLines.push(line);
-        continue;
-      }
-      const chunks = splitTranslationLine(line);
-      const translatedChunks = [];
-      for (const chunk of chunks) {
-        if (signal && signal.aborted) throw new Error("Translation aborted");
-        let translated;
-        try {
-          // The deployed bridge automatically tries matheuss/google-translate-api
-          // and then ismalzikri/free-translate-api on its server.
-          translated = await translateChunkWithRepositoryApis(chunk, from, to, signal);
-        } catch (repositoryError) {
-          if (signal && signal.aborted) throw repositoryError;
-          // Keep the existing browser-side providers as a last-resort fallback
-          // until the translation bridge is deployed or if it is unavailable.
-          try {
-            translated = await translateChunkWithMyMemory(chunk, from, to, signal);
-          } catch (primaryError) {
-            if (signal && signal.aborted) throw primaryError;
-            translated = await translateChunkWithGoogleFallback(chunk, from, to, signal);
-          }
-        }
-        translatedChunks.push(translated);
-      }
-      translatedLines.push(translatedChunks.join(" "));
-    }
-    const translated = translatedLines.join("");
-    if (!translated.trim()) throw new Error("Translation APIs returned an empty text");
-    RELIGIOUS_TRANSLATION_CACHE.set(cacheKey, translated);
-    if (RELIGIOUS_TRANSLATION_CACHE.size > 120) {
-      const oldest = RELIGIOUS_TRANSLATION_CACHE.keys().next().value;
-      RELIGIOUS_TRANSLATION_CACHE.delete(oldest);
-    }
-    persistTranslationCache(RELIGIOUS_TRANSLATION_CACHE, "vakit.translation.religious.v1");
-    return translated;
+    // Hadith and Quran use Google Translate directly; MyMemory is only the backup.
+    return translateReligiousTextWithGoogle(rawText, fromLang, toLang, signal);
   }
 
   /* ==========================================================================
@@ -6148,8 +6077,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
         sourceLanguage: declaredSource
       }, "en");
 
-      // This is the earlier working order from the repository history:
-      // MyMemory first, Google Translate as fallback.
+      // Google Translate is primary; MyMemory is used only if Google is unavailable.
       const translated = await translateReligiousText(original, sourceLang, target, signal);
       if (signal.aborted || state[config.sourceKey] !== original) return;
       if (output) { output.textContent = translated; output.hidden = false; output.lang = target; }
