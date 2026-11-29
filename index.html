@@ -921,27 +921,23 @@ details.nav-item > summary:hover{background:#163b30}
   <section class="card" id="liveStreamsCard" aria-labelledby="liveStreamsTitle">
     <div class="card-head">
       <h2 id="liveStreamsTitle">Mekke ve Medine canlı yayınları</h2>
-      <span class="badge">Resmî kanallar</span>
+      <span class="badge">CanlıTV</span>
     </div>
     <div class="live-stream-grid">
       <article class="live-stream-item">
         <h3 id="liveMakkahTitle">Mekke · Mescid-i Haram</h3>
         <div class="live-player-wrap">
-          <iframe class="live-player" loading="lazy" title="Mekke Mescid-i Haram canlı yayın" src="https://www.youtube-nocookie.com/embed/sKclCLGMmEA?rel=0&amp;modestbranding=1&amp;origin=https%3A%2F%2Fmalpertas2004-bot.github.io" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+          <iframe class="live-player" loading="lazy" title="Mekke Kâbe TV canlı yayın" src="https://canlitv.com/kabe-tv" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
         </div>
-        <a class="link-pill" href="https://www.youtube.com/watch?v=sKclCLGMmEA" target="_blank" rel="noopener noreferrer" id="liveMakkahLink">YouTube’da aç</a>
-        <a class="link-pill" href="https://canlitv.com/kabe-tv" target="_blank" rel="noopener noreferrer" id="liveMakkahCanliTvLink">CanlıTV’de izle</a>
       </article>
       <article class="live-stream-item">
         <h3 id="liveMadinahTitle">Medine · Mescid-i Nebevî</h3>
         <div class="live-player-wrap">
-          <iframe class="live-player" loading="lazy" title="Medine Mescid-i Nebevî canlı yayın" src="https://www.youtube.com/embed/live_stream?channel=UCROKYPep-UuODNwyipe6JMw&amp;modestbranding=1&amp;rel=0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+          <iframe class="live-player" loading="lazy" title="Medine TV canlı yayın" src="https://canlitv.com/medine-tv" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
         </div>
-        <a class="link-pill" href="https://www.youtube.com/channel/UCROKYPep-UuODNwyipe6JMw/live" target="_blank" rel="noopener noreferrer" id="liveMadinahLink">YouTube’da aç</a>
-        <a class="link-pill" href="https://canlitv.com/medine-tv" target="_blank" rel="noopener noreferrer" id="liveMadinahCanliTvLink">CanlıTV’de izle</a>
       </article>
     </div>
-    <p class="status" id="liveStreamNote">Mekke ve Medine yayınlarını resmî YouTube kanallarından açabilirsiniz.</p>
+    <p class="status" id="liveStreamNote">Mekke ve Medine yayınları doğrudan CanlıTV üzerinden gösterilir.</p>
   </section>
 
   <!-- Resources Section -->
@@ -1205,8 +1201,7 @@ details.nav-item > summary:hover{background:#163b30}
       liveStreamsTitle: "Mekke ve Medine canlı yayınları",
       liveMakkahTitle: "Mekke · Mescid-i Haram",
       liveMadinahTitle: "Medine · Mescid-i Nebevî",
-      liveFallback: "YouTube’da aç",
-      liveStreamNote: "Mekke ve Medine yayınlarını resmî YouTube kanallarından açabilirsiniz.",
+      liveStreamNote: "Mekke ve Medine yayınları doğrudan CanlıTV üzerinden gösterilir.",
       pageSuffix: "Namaz Vakitleri",
       unselectedTitle: "Ülke, Eyalet/İl ve İlçe Seçiniz",
       selectCountryOption: "— Ülke seçiniz —",
@@ -1358,8 +1353,7 @@ details.nav-item > summary:hover{background:#163b30}
       liveStreamsTitle: "Makkah and Madinah live streams",
       liveMakkahTitle: "Makkah · Masjid al-Haram",
       liveMadinahTitle: "Madinah · Prophet’s Mosque",
-      liveFallback: "Open on YouTube",
-      liveStreamNote: "Open the Makkah and Madinah broadcasts through their official YouTube channels.",
+      liveStreamNote: "Makkah and Madinah streams are displayed directly through CanlıTV.",
       pageSuffix: "Prayer Times",
       unselectedTitle: "Select Country, State & District",
       selectCountryOption: "— Select Country —",
@@ -1511,8 +1505,7 @@ details.nav-item > summary:hover{background:#163b30}
       liveStreamsTitle: "Live-uitzendingen Mekka en Medina",
       liveMakkahTitle: "Mekka · Masjid al-Haram",
       liveMadinahTitle: "Medina · Profeetmoskee",
-      liveFallback: "Openen op YouTube",
-      liveStreamNote: "Open de uitzendingen van Mekka en Medina via de officiële YouTube-kanalen.",
+      liveStreamNote: "De uitzendingen van Mekka en Medina worden rechtstreeks via CanlıTV getoond.",
       pageSuffix: "Gebedstijden",
       unselectedTitle: "Kies Land, Provincie & Stad",
       selectCountryOption: "— Kies een land —",
@@ -6061,8 +6054,6 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     $("liveStreamsTitle").textContent = t("liveStreamsTitle");
     $("liveMakkahTitle").textContent = t("liveMakkahTitle");
     $("liveMadinahTitle").textContent = t("liveMadinahTitle");
-    $("liveMakkahLink").textContent = t("liveFallback");
-    $("liveMadinahLink").textContent = t("liveFallback");
     $("liveStreamNote").textContent = t("liveStreamNote");
     updateCalendarUI();
     updateZikrUI();
