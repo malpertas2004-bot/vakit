@@ -49,7 +49,7 @@ function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-function translateWithTimeout(text, options, timeoutMs = 15000) {
+function translateWithTimeout(text, options, timeoutMs = 25000) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("matheuss provider timeout")), timeoutMs);
     translateWithMatheuss(text, options).then(
@@ -73,7 +73,7 @@ async function translateWithFreeApi(text, to) {
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
         body: JSON.stringify({ text, to }),
-        signal: AbortSignal.timeout(12000)
+        signal: AbortSignal.timeout(45000)
       });
 
       const data = await response.json().catch(() => ({}));
@@ -116,8 +116,9 @@ app.get("/test", async (req, res) => {
     return res.status(400).json({ status: false, message: "A valid target language is required" });
   }
 
+  let primaryErrorMessage = "";
   try {
-    const result = await translateWithTimeout(text, { from: "auto", to }, 15000);
+    const result = await translateWithTimeout(text, { from: "auto", to }, 25000);
     if (typeof result?.text === "string" && result.text.trim()) {
       return res.json({
         status: true,
@@ -127,6 +128,7 @@ app.get("/test", async (req, res) => {
     }
     throw new Error("matheuss provider returned an empty translation");
   } catch (primaryError) {
+    primaryErrorMessage = primaryError.message;
     console.warn("Test: matheuss provider failed; trying free-translate-api:", primaryError.message);
   }
 
@@ -141,7 +143,10 @@ app.get("/test", async (req, res) => {
     return res.status(502).json({
       status: false,
       message: "Both translation providers failed",
-      detail: fallbackError.message
+      providers: {
+        "matheuss/google-translate-api": primaryErrorMessage || "Not completed",
+        "ismalzikri/free-translate-api": fallbackError.message
+      }
     });
   }
 });
