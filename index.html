@@ -2403,7 +2403,8 @@ const DIYANET_ALL_LOCATIONS = [];
     const response = await fetchJsonPostWithTimeout(
       VAKIT_TRANSLATION_BACKEND_URL,
       { text, from: from || "auto", to },
-      { signal, timeoutMs: 25000 }
+      // Render free instances can need time to wake up after inactivity.
+      { signal, timeoutMs: 90000 }
     );
     const data = response.data;
     const translated = String(data?.translatedText || data?.text || "").trim();
