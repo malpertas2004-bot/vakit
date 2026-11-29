@@ -2368,7 +2368,19 @@ const DIYANET_ALL_LOCATIONS = [];
       if (headers) fetchOptions.headers = headers;
       const res = await fetch(url, fetchOptions);
       const ms = Math.round(performance.now() - t0);
-      if (!res.ok) throw new Error("HTTP " + res.status);
+      if (!res.ok) {
+        const error = new Error("HTTP " + res.status);
+        error.status = res.status;
+        const retryAfter = res.headers.get("Retry-After");
+        if (retryAfter) {
+          const seconds = Number(retryAfter);
+          const retryDate = Date.parse(retryAfter);
+          error.retryAfterMs = Number.isFinite(seconds) && seconds >= 0
+            ? seconds * 1000
+            : (Number.isFinite(retryDate) ? Math.max(0, retryDate - Date.now()) : 0);
+        }
+        throw error;
+      }
       const raw = await res.text();
       let data = raw;
       try { data = JSON.parse(raw); } catch (_) {}
@@ -2381,6 +2393,59 @@ const DIYANET_ALL_LOCATIONS = [];
 
   const RELIGIOUS_TRANSLATION_CACHE = new Map();
   const GOOGLE_RELIGIOUS_TRANSLATION_CACHE = new Map();
+
+  // Serialize translation-provider requests and leave a small gap between
+  // calls. Location labels, Hadith and Quran share these public endpoints.
+  let translationRequestChain = Promise.resolve();
+  let lastTranslationRequestAt = 0;
+  function fetchTranslationPayload(url, options = {}) {
+    const run = translationRequestChain.then(async () => {
+      const minGapMs = 650;
+      const waitMs = Math.max(0, minGapMs - (Date.now() - lastTranslationRequestAt));
+      if (waitMs) await new Promise(resolve => setTimeout(resolve, waitMs));
+      if (options.signal?.aborted) throw new Error("Translation aborted");
+      lastTranslationRequestAt = Date.now();
+      return fetchApiPayloadWithTimeout(url, options);
+    });
+    translationRequestChain = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  function restoreTranslationCache(cache, storageKey) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
+      if (Array.isArray(saved)) {
+        for (const pair of saved) {
+          if (Array.isArray(pair) && typeof pair[0] === "string" && typeof pair[1] === "string") {
+            cache.set(pair[0], pair[1]);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  function persistTranslationCache(cache, storageKey) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(Array.from(cache.entries()).slice(-120)));
+    } catch (_) {}
+  }
+
+  restoreTranslationCache(RELIGIOUS_TRANSLATION_CACHE, "vakit.translation.religious.v1");
+  restoreTranslationCache(GOOGLE_RELIGIOUS_TRANSLATION_CACHE, "vakit.translation.google.v1");
+
+  function translationRetryDelay(error, attempt) {
+    const advertised = Number(error?.retryAfterMs);
+    if (Number.isFinite(advertised) && advertised > 0) return Math.min(15000, Math.max(1000, advertised));
+    if (Number(error?.status) === 429 || /HTTP 429/.test(String(error?.message || ""))) {
+      return Math.min(10000, 2500 * (attempt + 1));
+    }
+    return 500 * (attempt + 1);
+  }
+
+  async function waitBeforeTranslationRetry(error, attempt, signal) {
+    await new Promise(resolve => setTimeout(resolve, translationRetryDelay(error, attempt)));
+    if (signal?.aborted) throw new Error("Translation aborted");
+  }
 
   function utf8Length(value) {
     return new TextEncoder().encode(String(value)).length;
@@ -2422,12 +2487,29 @@ const DIYANET_ALL_LOCATIONS = [];
   async function translateChunkWithMyMemory(text, from, to, signal) {
     const params = new URLSearchParams({ q: text, langpair: from + "|" + to });
     const url = "https://api.mymemory.translated.net/get?" + params.toString();
-    const response = await fetchApiPayloadWithTimeout(url, { signal, timeoutMs: 9000 });
-    const data = response.data;
-    if (Number(data?.responseStatus) !== 200 || typeof data?.responseData?.translatedText !== "string") {
-      throw new Error(data?.responseDetails || "MyMemory translation unavailable");
+    let lastError = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (signal?.aborted) throw new Error("Translation aborted");
+      try {
+        const response = await fetchTranslationPayload(url, { signal, timeoutMs: 12000 });
+        const data = response.data;
+        if (Number(data?.responseStatus) !== 200 || typeof data?.responseData?.translatedText !== "string") {
+          const error = new Error(data?.responseDetails || "MyMemory translation unavailable");
+          if (Number(data?.responseStatus) === 429) error.status = 429;
+          throw error;
+        }
+        return decodeTranslatedHtml(data.responseData.translatedText);
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        lastError = error;
+        if (attempt === 0 && (Number(error?.status) === 429 || /HTTP 429/.test(String(error?.message || "")))) {
+          await waitBeforeTranslationRetry(error, attempt, signal);
+          continue;
+        }
+        break;
+      }
     }
-    return decodeTranslatedHtml(data.responseData.translatedText);
+    throw lastError || new Error("MyMemory translation unavailable");
   }
 
   async function translateChunkWithGoogleFallback(text, from, to, signal) {
@@ -2437,7 +2519,7 @@ const DIYANET_ALL_LOCATIONS = [];
     for (let attempt = 0; attempt < 2; attempt++) {
       if (signal?.aborted) throw new Error("Translation aborted");
       try {
-        const response = await fetchApiPayloadWithTimeout(url, { signal, timeoutMs: 15000 });
+        const response = await fetchTranslationPayload(url, { signal, timeoutMs: 15000 });
         const rows = Array.isArray(response.data?.[0]) ? response.data[0] : [];
         const translated = rows.map(row => Array.isArray(row) ? row[0] || "" : "").join("");
         if (!translated.trim()) throw new Error("Google Translate returned no text");
@@ -2445,7 +2527,7 @@ const DIYANET_ALL_LOCATIONS = [];
       } catch (error) {
         if (signal?.aborted) throw error;
         lastError = error;
-        if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 300));
+        if (attempt === 0) await waitBeforeTranslationRetry(error, attempt, signal);
       }
     }
     throw lastError || new Error("Google Translate request failed");
@@ -2502,6 +2584,7 @@ const DIYANET_ALL_LOCATIONS = [];
       const oldest = GOOGLE_RELIGIOUS_TRANSLATION_CACHE.keys().next().value;
       GOOGLE_RELIGIOUS_TRANSLATION_CACHE.delete(oldest);
     }
+    persistTranslationCache(GOOGLE_RELIGIOUS_TRANSLATION_CACHE, "vakit.translation.google.v1");
     return translated;
   }
 
@@ -2546,6 +2629,7 @@ const DIYANET_ALL_LOCATIONS = [];
       const oldest = RELIGIOUS_TRANSLATION_CACHE.keys().next().value;
       RELIGIOUS_TRANSLATION_CACHE.delete(oldest);
     }
+    persistTranslationCache(RELIGIOUS_TRANSLATION_CACHE, "vakit.translation.religious.v1");
     return translated;
   }
 
@@ -6029,10 +6113,15 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     if (button) { button.disabled = true; button.textContent = t("translationInProgress"); }
     if (status) status.textContent = t("translationInProgress");
     try {
-      // Use the same Google-first translation flow that is already working
-      // for API location names. It detects the original language and only
-      // falls back to MyMemory if Google is temporarily unavailable.
-      const translated = await translateReligiousTextWithGoogle(original, "auto", target, signal);
+      const declaredSource = String(state[config.sourceLangKey] || "auto").toLowerCase();
+      const sourceLang = resolveApiOriginalLanguage({
+        text: original,
+        sourceLanguage: declaredSource
+      }, "en");
+
+      // This is the earlier working order from the repository history:
+      // MyMemory first, Google Translate as fallback.
+      const translated = await translateReligiousText(original, sourceLang, target, signal);
       if (signal.aborted || state[config.sourceKey] !== original) return;
       if (output) { output.textContent = translated; output.hidden = false; output.lang = target; }
       if (status) status.textContent = t("translationReady");
