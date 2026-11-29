@@ -104,6 +104,46 @@ app.get("/health", (_req, res) => {
   });
 });
 
+app.get("/test", async (req, res) => {
+  const text = typeof req.query.text === "string" ? req.query.text.trim() : "Merhaba dünya";
+  const to = typeof req.query.to === "string" ? req.query.to.trim().toLowerCase() : "en";
+  if (!text || text.length > 200) {
+    return res.status(400).json({ status: false, message: "Test text must be 1-200 characters" });
+  }
+  if (!/^[a-z]{2,3}$/.test(to)) {
+    return res.status(400).json({ status: false, message: "A valid target language is required" });
+  }
+
+  try {
+    const result = await translateWithTimeout(text, { from: "auto", to }, 15000);
+    if (typeof result?.text === "string" && result.text.trim()) {
+      return res.json({
+        status: true,
+        translatedText: result.text,
+        provider: "matheuss/google-translate-api"
+      });
+    }
+    throw new Error("matheuss provider returned an empty translation");
+  } catch (primaryError) {
+    console.warn("Test: matheuss provider failed; trying free-translate-api:", primaryError.message);
+  }
+
+  try {
+    const translatedText = await translateWithFreeApi(text, to);
+    return res.json({
+      status: true,
+      translatedText,
+      provider: "ismalzikri/free-translate-api"
+    });
+  } catch (fallbackError) {
+    return res.status(502).json({
+      status: false,
+      message: "Both translation providers failed",
+      detail: fallbackError.message
+    });
+  }
+});
+
 app.post("/translate", async (req, res) => {
   const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
   const from = typeof req.body?.from === "string" ? req.body.from.trim().toLowerCase() : "auto";
