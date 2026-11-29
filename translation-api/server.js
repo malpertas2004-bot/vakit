@@ -7,44 +7,14 @@ const translateWithMatheuss = require("google-translate-api");
 
 const app = express();
 const PORT = Number(process.env.PORT || 8080);
-const ALLOWED_ORIGINS = new Set(
-  String(process.env.ALLOWED_ORIGINS || "https://malpertas2004-bot.github.io")
-    .split(",")
-    .map(value => value.trim())
-    .filter(Boolean)
-);
-
-app.disable("x-powered-by");
-app.set("trust proxy", 1);
-
+// Public translation endpoint: allow the static GitHub Pages site and
+// avoid browser preflight failures caused by origin/preview host variations.
 app.use((req, res, next) => {
-  const origin = req.get("origin");
-  let allowed = !origin || ALLOWED_ORIGINS.has(origin);
-
-  // Permit GitHub Pages project origins while still denying unrelated sites.
-  if (origin && !allowed) {
-    try {
-      const parsed = new URL(origin);
-      allowed = parsed.protocol === "https:" &&
-        (parsed.hostname === "github.io" || parsed.hostname.endsWith(".github.io"));
-    } catch (_) {
-      allowed = false;
-    }
-  }
-
-  if (!allowed) {
-    return res.status(403).json({ status: false, message: "Origin not allowed" });
-  }
-
-  if (origin) {
-    res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Vary", "Origin");
-  }
+  res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept");
   res.setHeader("Access-Control-Max-Age", "86400");
   res.setHeader("Cache-Control", "no-store");
-
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
