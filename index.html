@@ -852,6 +852,7 @@ details.nav-item > summary:hover{background:#163b30}
         <option value="auto" selected>Otomatik / Rastgele</option>
         <option value="ummahapi">UmmahAPI</option>
         <option value="fawaz">FawazAhmed0</option>
+        <option value="alqurancloud">AlQuran Cloud</option>
       </select>
     </div>
     <div class="quote-box" aria-live="polite">
@@ -874,7 +875,7 @@ details.nav-item > summary:hover{background:#163b30}
     </div>
     <div class="api-info" aria-live="polite">
       <div class="api-row"><span class="api-key" id="lblQuranProvider">Kur’an API kaynağı:</span><span class="api-val" id="quranApiProvider">-</span></div>
-      <div class="api-row"><span class="api-key" id="lblQuranSources">Kur’an API listesi:</span><span class="api-val">UmmahAPI → FawazAhmed0</span></div>
+      <div class="api-row"><span class="api-key" id="lblQuranSources">Kur’an API listesi:</span><span class="api-val">UmmahAPI → FawazAhmed0 → AlQuran Cloud</span></div>
       <div class="api-row"><span class="api-key" id="lblQuranStatus">Durum:</span><span class="api-val warn" id="quranApiStatus">Hazırlanıyor</span></div>
       <div class="api-row"><span class="api-key" id="lblQuranRef">Sure / Ayet / Dil:</span><span class="api-val" id="quranApiRef">-</span></div>
       <div class="api-row"><span class="api-key" id="lblQuranUpdated">Son güncelleme:</span><span class="api-val" id="quranApiUpdated">-</span></div>
@@ -5554,18 +5555,24 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
   }
 
   async function fetchAlQuranCloud(ref, lang, signal) {
-    const editionUrl = "https://api.alquran.cloud/v1/edition?format=text&language=" + lang;
-    const editionsResponse = await fetchApiPayloadWithTimeout(editionUrl, { signal, timeoutMs: 7000 });
-    const editions = Array.isArray(editionsResponse.data?.data) ? editionsResponse.data.data : [];
-    if (!editions.length) throw new Error("AlQuran Cloud has no edition in " + lang);
-    const edition = editions[Math.floor(Math.random() * editions.length)];
-    if (!edition?.identifier) throw new Error("AlQuran Cloud edition ID missing");
-    const url = "https://api.alquran.cloud/v1/ayah/" + getGlobalAyahNumber(ref) + "/" + encodeURIComponent(edition.identifier);
+    const globalAyahNumber = getGlobalAyahNumber(ref);
+    const url = "https://api.alquran.cloud/v1/ayah/" + globalAyahNumber;
     const verseResponse = await fetchApiPayloadWithTimeout(url, { signal, timeoutMs: 7000 });
     const record = verseResponse.data?.data || verseResponse.data;
-    const text = typeof record?.text === "string" ? record.text : "";
-    if (!text) throw new Error("AlQuran Cloud returned no verse text");
-    return { text, url, raw: verseResponse.data, sourceLanguage: lang, source: edition.englishName || edition.name || edition.identifier, provider: "AlQuran Cloud API" };
+    const text = typeof record?.text === "string" ? record.text.trim() : "";
+    if (!text) throw new Error("AlQuran Cloud returned no Arabic ayah text");
+    const displayedRef = record?.surah?.number && record?.numberInSurah
+      ? record.surah.number + ":" + record.numberInSurah
+      : ref.surah + ":" + ref.verse;
+    return {
+      text,
+      url,
+      raw: verseResponse.data,
+      sourceLanguage: "ar",
+      ref: displayedRef,
+      source: "AlQuran Cloud · " + (record?.edition?.identifier || "quran-uthmani"),
+      provider: "AlQuran Cloud API"
+    };
   }
 
   async function fetchUmmahApiQuran(ref, signal) {
@@ -5749,7 +5756,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     renderQuranCommentary("");
     clearApiResponseDetails("quranMeta");
 
-    const quranPool = ["ummahapi", "fawaz"];
+    const quranPool = ["ummahapi", "fawaz", "alqurancloud"];
     const providers = state.selectedQuranApi === "auto" ? shuffleApiProviderOrder(quranPool) : [state.selectedQuranApi];
     try {
       let result = null;
@@ -6643,7 +6650,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     }
 
     state.preferredHadithProvider = ["auto","ummah","fawaz","hadeethenc"].includes(saved?.preferredHadithProvider) ? saved.preferredHadithProvider : "auto";
-    state.preferredQuranProvider = ["auto","ummahapi","fawaz"].includes(saved?.preferredQuranProvider) ? saved.preferredQuranProvider : "auto";
+    state.preferredQuranProvider = ["auto","ummahapi","fawaz","alqurancloud"].includes(saved?.preferredQuranProvider) ? saved.preferredQuranProvider : "auto";
     $("hadithApiSelect").value = state.preferredHadithProvider;
     $("quranApiSelect").value = state.preferredQuranProvider;
     state.selectedHadithApi = state.preferredHadithProvider;
