@@ -2612,28 +2612,104 @@ const DIYANET_ALL_LOCATIONS = [];
   const dateKey = d => `${d.year}-${d.month}-${d.day}`;
   const hourKey = d => `${d.year}-${d.month}-${d.day}-${d.hour}`;
 
+  function formatHijriDate(date) {
+    // Read numeric Hijri fields only. Some Android/embedded ICU builds attach
+    // the Gregorian "BCE" era or Gregorian month names to Islamic dates.
+    // Building the label ourselves avoids showing "MÖ" or "June" for 1448 AH.
+    const calendars = ["islamic-umalqura", "islamic"];
+    let hijri = null;
+
+    for (const calendar of calendars) {
+      try {
+        const formatter = new Intl.DateTimeFormat("en-US-u-nu-latn", {
+          timeZone: state.zone,
+          calendar,
+          day: "numeric",
+          month: "numeric",
+          year: "numeric"
+        });
+        const resolvedCalendar = formatter.resolvedOptions().calendar;
+        if (!String(resolvedCalendar).startsWith("islamic")) continue;
+
+        const parts = formatter.formatToParts(date);
+        const value = type => parts.find(part => part.type === type)?.value;
+        const day = Number(value("day"));
+        const month = Number(value("month"));
+        const year = Number(value("year"));
+        if (Number.isInteger(day) && day >= 1 && day <= 30 &&
+            Number.isInteger(month) && month >= 1 && month <= 12 &&
+            Number.isInteger(year) && year > 0) {
+          hijri = { day, month, year, calendar: resolvedCalendar };
+          break;
+        }
+      } catch (_) {
+        // Try the generic Islamic calendar on older browser engines.
+      }
+    }
+
+    if (!hijri) {
+      // Last-resort device-compatible formatter; era is removed from its parts.
+      try {
+        const formatter = new Intl.DateTimeFormat("en-US-u-nu-latn", {
+          timeZone: state.zone,
+          calendar: "islamic",
+          day: "numeric",
+          month: "numeric",
+          year: "numeric"
+        });
+        const parts = formatter.formatToParts(date);
+        const value = type => parts.find(part => part.type === type)?.value;
+        hijri = {
+          day: Number(value("day")),
+          month: Number(value("month")),
+          year: Number(value("year")),
+          calendar: "islamic"
+        };
+      } catch (_) {
+        return new Intl.DateTimeFormat(I18N[state.lang].locale, {
+          timeZone: state.zone, weekday: "long",
+          day: "numeric", month: "long", year: "numeric",
+          calendar: "gregory"
+        }).format(date);
+      }
+    }
+
+    const monthNames = {
+      tr: ["Muharrem", "Safer", "Rebiülevvel", "Rebiülahir", "Cemaziyelevvel", "Cemaziyelahir", "Recep", "Şaban", "Ramazan", "Şevval", "Zilkade", "Zilhicce"],
+      en: ["Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani", "Jumada al-Awwal", "Jumada al-Thani", "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah"],
+      nl: ["Moeharram", "Safar", "Rabi' al-awwal", "Rabi' al-thani", "Joemada al-oela", "Joemada al-thani", "Radjab", "Sha'ban", "Ramadan", "Sjawwal", "Doe al-qa'dah", "Doe al-hijjah"]
+    };
+    const months = monthNames[state.lang] || monthNames.en;
+    const monthName = months[hijri.month - 1];
+    if (!monthName || !Number.isFinite(hijri.day) || !Number.isFinite(hijri.year)) {
+      return new Intl.DateTimeFormat(I18N[state.lang].locale, {
+        timeZone: state.zone, weekday: "long",
+        day: "numeric", month: "long", year: "numeric",
+        calendar: "islamic-umalqura"
+      }).format(date);
+    }
+
+    const weekday = new Intl.DateTimeFormat(I18N[state.lang].locale, {
+      timeZone: state.zone,
+      weekday: "long",
+      calendar: "gregory"
+    }).format(date);
+    const dateText = state.lang === "tr"
+      ? `${weekday}, ${hijri.day} ${monthName} ${hijri.year} Hicri`
+      : `${weekday}, ${hijri.day} ${monthName} ${hijri.year} AH`;
+    return dateText;
+  }
+
   function formatDate() {
     const date = new Date();
-    const options = {
+    if (state.calendarMode === "hijri") return formatHijriDate(date);
+    return new Intl.DateTimeFormat(I18N[state.lang].locale, {
       timeZone: state.zone,
       weekday: "long",
       day: "numeric",
       month: "long",
-      year: "numeric"
-    };
-    if (state.calendarMode === "hijri") {
-      try {
-        return new Intl.DateTimeFormat(I18N[state.lang].locale, {
-          ...options, calendar: "islamic-umalqura"
-        }).format(date);
-      } catch (_) {
-        return new Intl.DateTimeFormat(I18N[state.lang].locale, {
-          ...options, calendar: "islamic"
-        }).format(date);
-      }
-    }
-    return new Intl.DateTimeFormat(I18N[state.lang].locale, {
-      ...options, calendar: "gregory"
+      year: "numeric",
+      calendar: "gregory"
     }).format(date);
   }
 
