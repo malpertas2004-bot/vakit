@@ -1003,7 +1003,7 @@ details.nav-item > summary:hover{background:#163b30}
           <span class="audio-item-file" id="fileNameFajr"></span>
         </div>
         <div class="audio-item-controls">
-          <input id="fileFajr" type="file" accept="audio/*" aria-label="Sabah ezan&#305; ses dosyas&#305;">
+          <input id="fileFajr" type="file" accept="audio/*,video/mp4,.mp4" aria-label="Sabah ezan&#305; ses dosyas&#305;">
           <button type="button" class="mini-btn" data-test-prayer="Fajr">Dinle</button>
           <button type="button" class="mini-btn" data-clear-prayer="Fajr" style="display:none">Sil</button>
         </div>
@@ -1015,7 +1015,7 @@ details.nav-item > summary:hover{background:#163b30}
           <span class="audio-item-file" id="fileNameDhuhr"></span>
         </div>
         <div class="audio-item-controls">
-          <input id="fileDhuhr" type="file" accept="audio/*" aria-label="&Ouml;&#287;le ezan&#305; ses dosyas&#305;">
+          <input id="fileDhuhr" type="file" accept="audio/*,video/mp4,.mp4" aria-label="&Ouml;&#287;le ezan&#305; ses dosyas&#305;">
           <button type="button" class="mini-btn" data-test-prayer="Dhuhr">Dinle</button>
           <button type="button" class="mini-btn" data-clear-prayer="Dhuhr" style="display:none">Sil</button>
         </div>
@@ -1027,7 +1027,7 @@ details.nav-item > summary:hover{background:#163b30}
           <span class="audio-item-file" id="fileNameAsr"></span>
         </div>
         <div class="audio-item-controls">
-          <input id="fileAsr" type="file" accept="audio/*" aria-label="&#304;kindi ezan&#305; ses dosyas&#305;">
+          <input id="fileAsr" type="file" accept="audio/*,video/mp4,.mp4" aria-label="&#304;kindi ezan&#305; ses dosyas&#305;">
           <button type="button" class="mini-btn" data-test-prayer="Asr">Dinle</button>
           <button type="button" class="mini-btn" data-clear-prayer="Asr" style="display:none">Sil</button>
         </div>
@@ -1039,7 +1039,7 @@ details.nav-item > summary:hover{background:#163b30}
           <span class="audio-item-file" id="fileNameMaghrib"></span>
         </div>
         <div class="audio-item-controls">
-          <input id="fileMaghrib" type="file" accept="audio/*" aria-label="Ak&#351;am ezan&#305; ses dosyas&#305;">
+          <input id="fileMaghrib" type="file" accept="audio/*,video/mp4,.mp4" aria-label="Ak&#351;am ezan&#305; ses dosyas&#305;">
           <button type="button" class="mini-btn" data-test-prayer="Maghrib">Dinle</button>
           <button type="button" class="mini-btn" data-clear-prayer="Maghrib" style="display:none">Sil</button>
         </div>
@@ -1051,7 +1051,7 @@ details.nav-item > summary:hover{background:#163b30}
           <span class="audio-item-file" id="fileNameIsha"></span>
         </div>
         <div class="audio-item-controls">
-          <input id="fileIsha" type="file" accept="audio/*" aria-label="Yats&#305; ezan&#305; ses dosyas&#305;">
+          <input id="fileIsha" type="file" accept="audio/*,video/mp4,.mp4" aria-label="Yats&#305; ezan&#305; ses dosyas&#305;">
           <button type="button" class="mini-btn" data-test-prayer="Isha">Dinle</button>
           <button type="button" class="mini-btn" data-clear-prayer="Isha" style="display:none">Sil</button>
         </div>
@@ -1919,8 +1919,23 @@ const DIYANET_ALL_LOCATIONS = [];
     quranOriginalLang: "auto"
   };
 
-  const adhanUrls = { Fajr: null, Dhuhr: null, Asr: null, Maghrib: null, Isha: null };
-  const adhanFileNames = { Fajr: "", Dhuhr: "", Asr: "", Maghrib: "", Isha: "" };
+  const DEFAULT_ADHAN_URLS = Object.freeze({
+  "Fajr": "https://malpertas2004-bot.github.io/vakit/Sabah%20Ezan%C4%B1%20(Saba%20Makam%C4%B1)%20-%20Nurettin%20Okumus%CC%A7%20(480p_25fps_H264-128kbit_AAC).mp4",
+  "Dhuhr": "https://malpertas2004-bot.github.io/vakit/O%CC%88g%CC%86le%20Ezan%C4%B1%20(Us%CC%A7s%CC%A7ak%20Makam%C4%B1)%20-%20Nurettin%20Okumus%CC%A7%20(480p_25fps_H264-128kbit_AAC).mp4",
+  "Asr": "https://malpertas2004-bot.github.io/vakit/I%CC%87kindi%20Ezan%C4%B1%20(Rast%20Makam%C4%B1)%20-%20Nurettin%20Okumus%CC%A7%20(480p_25fps_H264-128kbit_AAC).mp4",
+  "Maghrib": "https://malpertas2004-bot.github.io/vakit/Aks%CC%A7am%20Ezan%C4%B1%20(Segah%20Makam%C4%B1)%20-%20Nurettin%20Okumus%CC%A7%20(1080p_25fps_AV1-128kbit_AAC).mp4",
+  "Isha": "https://malpertas2004-bot.github.io/vakit/Yats%C4%B1%20Ezan%C4%B1%20(Hicaz%20Makam%C4%B1)%20-%20Nurettin%20Okumus%CC%A7%20(480p_25fps_H264-128kbit_AAC).mp4"
+});
+  const DEFAULT_ADHAN_FILE_NAMES = Object.freeze({
+  "Fajr": "Sabah ezanı · Saba makamı (MP4)",
+  "Dhuhr": "Öğle ezanı · Uşşak makamı (MP4)",
+  "Asr": "İkindi ezanı · Rast makamı (MP4)",
+  "Maghrib": "Akşam ezanı · Segâh makamı (MP4)",
+  "Isha": "Yatsı ezanı · Hicaz makamı (MP4)"
+});
+  const adhanUrls = { ...DEFAULT_ADHAN_URLS };
+  const adhanFileNames = { ...DEFAULT_ADHAN_FILE_NAMES };
+  const adhanIsCustom = { Fajr: false, Dhuhr: false, Asr: false, Maghrib: false, Isha: false };
 
   /* AbortControllers for cancellable prayer-time and quote requests */
   const inflight = {
@@ -2282,6 +2297,7 @@ const DIYANET_ALL_LOCATIONS = [];
             if (adhanUrls[item.key]) URL.revokeObjectURL(adhanUrls[item.key]);
             adhanUrls[item.key] = URL.createObjectURL(item.blob);
             adhanFileNames[item.key] = item.filename || "custom-audio";
+            adhanIsCustom[item.key] = true;
           }
         }
       } catch (_) {}
@@ -5893,13 +5909,8 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     for (const key of ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"]) {
       const fnEl = $(`fileName${key}`);
       const clearBtn = document.querySelector(`[data-clear-prayer="${key}"]`);
-      if (adhanFileNames[key]) {
-        fnEl.textContent = adhanFileNames[key];
-        if (clearBtn) clearBtn.style.display = "inline-block";
-      } else {
-        fnEl.textContent = t("builtInChimeLabel");
-        if (clearBtn) clearBtn.style.display = "none";
-      }
+      fnEl.textContent = adhanFileNames[key] || DEFAULT_ADHAN_FILE_NAMES[key] || t("builtInChimeLabel");
+      if (clearBtn) clearBtn.style.display = adhanIsCustom[key] ? "inline-block" : "none";
     }
   }
 
@@ -6542,14 +6553,16 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     for (const [id, key] of Object.entries(fileMap)) {
       $(id).addEventListener("change", async e => {
         const f = e.target.files?.[0];
-        if (adhanUrls[key]) URL.revokeObjectURL(adhanUrls[key]);
+        if (adhanIsCustom[key] && adhanUrls[key]?.startsWith("blob:")) URL.revokeObjectURL(adhanUrls[key]);
         if (f) {
           adhanUrls[key] = URL.createObjectURL(f);
           adhanFileNames[key] = f.name;
+          adhanIsCustom[key] = true;
           await Persistence.saveAudioTrack(key, f);
         } else {
-          adhanUrls[key] = null;
-          adhanFileNames[key] = "";
+          adhanUrls[key] = DEFAULT_ADHAN_URLS[key];
+          adhanFileNames[key] = DEFAULT_ADHAN_FILE_NAMES[key];
+          adhanIsCustom[key] = false;
           await Persistence.removeAudioTrack(key);
         }
         refreshAudioUI();
@@ -6566,9 +6579,10 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     document.querySelectorAll("[data-clear-prayer]").forEach(btn => {
       btn.addEventListener("click", async () => {
         const key = btn.dataset.clearPrayer;
-        if (adhanUrls[key]) URL.revokeObjectURL(adhanUrls[key]);
-        adhanUrls[key] = null;
-        adhanFileNames[key] = "";
+        if (adhanIsCustom[key] && adhanUrls[key]?.startsWith("blob:")) URL.revokeObjectURL(adhanUrls[key]);
+        adhanUrls[key] = DEFAULT_ADHAN_URLS[key];
+        adhanFileNames[key] = DEFAULT_ADHAN_FILE_NAMES[key];
+        adhanIsCustom[key] = false;
         const inputEl = $(`file${key}`);
         if (inputEl) inputEl.value = "";
         await Persistence.removeAudioTrack(key);
