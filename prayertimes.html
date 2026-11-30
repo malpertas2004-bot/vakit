@@ -2694,9 +2694,7 @@ const DIYANET_ALL_LOCATIONS = [];
       weekday: "long",
       calendar: "gregory"
     }).format(date);
-    const dateText = state.lang === "tr"
-      ? `${weekday}, ${hijri.day} ${monthName} ${hijri.year} Hicri`
-      : `${weekday}, ${hijri.day} ${monthName} ${hijri.year} AH`;
+    const dateText = `${weekday}, ${hijri.day} ${monthName} ${hijri.year}`;
     return dateText;
   }
 
