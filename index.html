@@ -1604,11 +1604,8 @@ details.nav-item > summary:hover{background:#163b30}
   };
 
   /* ==========================================================================
-     3. EMBEDDED DIYANET LOCATIONS DATASET & LINGUISTIC NORMALIZATION MAPS
+     3. IMSAKIYEM V2 LOCATIONS & LINGUISTIC NORMALIZATION
      ========================================================================== */
-/* Pre-defined Diyanet All Locations Dataset (TR / EN / NL + Official Diyanet IDs & Timezones) */
-const DIYANET_ALL_LOCATIONS = [];
-  const FALLBACK_LOCATIONS = DIYANET_ALL_LOCATIONS;
   const IMSAKIYEM_API_DOCUMENTATION_VERSION = "1.1.0";
   // Swagger 1.1.0 current routes: V2 locations and V2 prayer times.
   const IMSAKIYEM_API_V2_ROOT = "https://ezanvakti.imsakiyem.com/api/v2";
@@ -2036,38 +2033,6 @@ const DIYANET_ALL_LOCATIONS = [];
     });
   }
 
-  function resolveCanonicalCountryId(rawCountryId, fallbackCountryObj = null) {
-    const requestedId = String(rawCountryId || "").trim();
-    const direct = DIYANET_ALL_LOCATIONS.find(country => String(country.id) === requestedId);
-    if (direct) return String(direct.id);
-
-    if (requestedId) {
-      const sourceMatch = (state.countries || []).filter(country =>
-        Object.values(country.sourceIds || {}).some(sourceId => String(sourceId) === requestedId)
-      );
-      if (sourceMatch.length === 1) return String(sourceMatch[0].id);
-    }
-
-    const names = [
-      fallbackCountryObj?.nameTr,
-      fallbackCountryObj?.nameEn,
-      fallbackCountryObj?.nameNl
-    ].map(canonicalLocationNameKey).filter(Boolean);
-    if (names.length) {
-      const matches = DIYANET_ALL_LOCATIONS.filter(country =>
-        [country.nameTr, country.nameEn, country.nameNl]
-          .some(name => names.includes(canonicalLocationNameKey(name)))
-      );
-      if (matches.length === 1) return String(matches[0].id);
-    }
-
-    const selectedId = String(state.selectedCountry?.id || "");
-    if (DIYANET_ALL_LOCATIONS.some(country => String(country.id) === selectedId)) {
-      return selectedId;
-    }
-    return requestedId;
-  }
-
   const UAE_LOCATION_NAMES = Object.freeze({
     abudhabi: { tr: "Abu Dabi", en: "Abu Dhabi", nl: "Abu Dhabi" },
     ajman: { tr: "Ajman", en: "Ajman", nl: "Ajman" },
@@ -2094,29 +2059,6 @@ const DIYANET_ALL_LOCATIONS = [];
       if (UAE_LOCATION_NAMES[key]) return UAE_LOCATION_NAMES[key][lang] || UAE_LOCATION_NAMES[key].en;
     }
     return "";
-  }
-
-  function findEmbeddedLocalizedLocation(obj, type, countryId) {
-    if (type !== "state" && type !== "district") return null;
-    const country = DIYANET_ALL_LOCATIONS.find(item => String(item.id) === String(countryId));
-    if (!country) return null;
-
-    const candidates = type === "state"
-      ? (country.states || [])
-      : (country.states || []).flatMap(item => item.districts || []);
-    const rawKeys = new Set([
-      obj?.nameTr,
-      obj?.nameEn,
-      obj?.nameNl,
-      ...(Array.isArray(obj?.nameAliases) ? obj.nameAliases : [])
-    ].map(canonicalLocationNameKey).filter(Boolean));
-    if (!rawKeys.size) return null;
-
-    const matches = candidates.filter(candidate =>
-      [candidate.nameTr, candidate.nameEn, candidate.nameNl]
-        .some(name => rawKeys.has(canonicalLocationNameKey(name)))
-    );
-    return matches.length === 1 ? matches[0] : null;
   }
 
   function getLocalizedLocationName(obj) {
