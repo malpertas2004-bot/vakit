@@ -3654,7 +3654,7 @@ details.nav-item > summary:hover{background:#163b30}
     state.countries=[...unique.values()].sort((a,b)=>getLocalizedLocationName(a,"country").localeCompare(getLocalizedLocationName(b,"country"),I18N[state.lang].locale,{sensitivity:"base"}));
     if(previous){
       const previousNames=new Set([previous.nameTr,previous.nameEn,previous.apiName].map(canonicalLocationNameKey).filter(Boolean));
-      state.selectedCountry=state.countries.find(country=>country.id===String(previous.id||"")||
+      state.selectedCountry=state.countries.find(country=>(previous.catalogSource==="diyanet"&&country.id===String(previous.id||""))||
         (previous.iso2&&country.iso2===previous.iso2)||
         [country.nameTr,country.nameEn].some(name=>previousNames.has(canonicalLocationNameKey(name))))||null;
     }
@@ -4689,7 +4689,13 @@ function validTimezone(value){const zone=String(value||"").trim();if(!zone)retur
 function updateLocationProviderUI(){
 const mode=state.selectedApiMode||"auto",hierarchy=mode==="auto"||mode==="imsakiyem"||mode==="diyanet";$("locationHierarchyRow").style.display=hierarchy?"":"none";$("providerLocationFields").style.display=hierarchy?"none":"grid";
 $("aladhanLocationFields").style.display=mode==="aladhan"?"":"none";$("ummahLocationFields").style.display=mode==="ummahapi"?"":"none";$("qasraLocationFields").style.display=mode==="qasra"?"":"none";
-const tr=state.lang==="tr",nl=state.lang==="nl";$("aladhanCountryLabel").textContent=tr?"Ülke:":nl?"Land:":"Country:";$("aladhanStateLabel").textContent=tr?"Eyalet / İl (isteğe bağlı):":nl?"Staat / provincie (optioneel):":"State / province (optional):";$("aladhanCityLabel").textContent=tr?"Şehir:":nl?"Stad:":"City:";
+const tr=state.lang==="tr",nl=state.lang==="nl";
+ if(mode==="diyanet"){
+   $("countrySelectLabel").textContent=tr?"Ülke:":nl?"Land:":"Country:";
+   $("stateSelectLabel").textContent=tr?"Şehir:":nl?"Stad:":"City:";
+   $("districtSelectLabel").textContent=tr?"İlçe:":nl?"Wijk:":"District:";
+ }
+ $("aladhanCountryLabel").textContent=tr?"Ülke:":nl?"Land:":"Country:";$("aladhanStateLabel").textContent=tr?"Eyalet / İl (isteğe bağlı):":nl?"Staat / provincie (optioneel):":"State / province (optional):";$("aladhanCityLabel").textContent=tr?"Şehir:":nl?"Stad:":"City:";
 $("aladhanApplyLocationBtn").textContent=tr?"Konumu uygula ve vakitleri getir":nl?"Locatie toepassen en tijden laden":"Apply location and load prayer times";$("ummahUseDeviceLocationBtn").textContent=tr?"Cihaz konumunu kullan":nl?"Apparaatlocatie gebruiken":"Use device location";$("ummahApplyCoordsBtn").textContent=tr?"Koordinatları uygula ve vakitleri getir":nl?"Coördinaten toepassen en tijden laden":"Apply coordinates and load times";
 $("qasraSearchBtn").textContent=tr?"Ara":nl?"Zoeken":"Search";$("qasraSearchLabel").textContent=tr?"Yer adının başlangıcı:":nl?"Begin van plaatsnaam:":"Place-name prefix:";$("qasraResultsLabel").textContent=tr?"Eşleşen yerler (en fazla 10):":nl?"Overeenkomende plaatsen (maximaal 10):":"Matching places (up to 10):";$("qasraTimezoneLabel").textContent=tr?"Seçilen yerin saat dilimi (IANA):":nl?"Tijdzone van de gekozen plaats (IANA):":"Selected place time zone (IANA):";
 $("qasraNameSearchTitle").textContent=tr?"Yer adıyla ara":nl?"Zoeken op plaatsnaam":"Search by place name";$("qasraCoordinateTitle").textContent=tr?"Koordinattan yer bul":nl?"Plaats zoeken via coördinaten":"Find place from coordinates";$("qasraLatLabel").textContent=tr?"Enlem (latitude)":nl?"Breedtegraad (latitude)":"Latitude";$("qasraLngLabel").textContent=tr?"Boylam (longitude)":nl?"Lengtegraad (longitude)":"Longitude";$("qasraUseDeviceLocationBtn").textContent=tr?"Cihaz konumunu al":nl?"Apparaatlocatie ophalen":"Use device location";$("qasraReverseLookupBtn").textContent=tr?"Koordinattan yer bul":nl?"Plaats zoeken via coördinaten":"Find place from coordinates";$("qasraUsePendingPlaceBtn").textContent=tr?"Bu konumu kullan ve vakitleri getir":nl?"Deze locatie gebruiken en tijden laden":"Use this location and load prayer times";
@@ -4835,6 +4841,7 @@ if(state.selectedCountry){await loadStatesForCountry(state.selectedCountry,oldSt
 if(state.selectedState){await loadDistrictsForState(state.selectedState);state.selectedDistrict=findMatchingLocationRecordInList(state.districts,oldDistrict);renderDistrictSelect();}}
 }else{state.countries=[];state.states=[];state.districts=[];state.selectedCountry=null;state.selectedState=null;state.selectedDistrict=null;}
 populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs();updateCityHeaderAndFooter();renderEmptyPrayerPlaceholder(true);updateMissingSelectionStatus();
+if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false});
 }
   function getImsakiyemPrayerRecord(payload, isoDate) {
     const data = getImsakiyemApiData(payload);
@@ -5262,6 +5269,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
   }
 
   async function loadTimes({ silentHourly = false } = {}) {
+    if(state.selectedApiMode==="diyanet")state.zone=currentDeviceTimezone();
     $("today").textContent = formatDate();
     const p = localParts(), key = dateKey(p);
     state.lastHourlyCheck = hourKey(p);
