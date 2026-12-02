@@ -672,6 +672,7 @@ details.nav-item > summary:hover{background:#163b30}
         <select id="apiSelect" class="prompt-select">
           <option value="auto" selected>Otomatik · Çalışan kaynağı bul</option>
           <option value="imsakiyem">İmsakiyem · Diyanet API</option>
+          <option value="diyanet">Diyanet · Ezan Vakti API v0.7.0</option>
           <option value="aladhan">AlAdhan · Prayer Times API</option>
           <option value="ummahapi">UmmahAPI · Prayer Times API</option>
           <option value="qasra">QASRA · Salah API</option>
@@ -1299,7 +1300,8 @@ details.nav-item > summary:hover{background:#163b30}
         aladhan: "AlAdhan · Prayer Times API",
         ummahapi: "UmmahAPI · Prayer Times API",
         qasra: "QASRA · Salah API",
-        imsakiyem: "İmsakiyem · Diyanet API"
+        imsakiyem: "İmsakiyem · Diyanet API",
+        diyanet: "Diyanet · Ezan Vakti API v0.7.0"
       },
       lblApiProvider: "Sağlayıcı / Yöntem:",
       lblApiStatus: "Durum & Gecikme:",
@@ -1452,7 +1454,8 @@ details.nav-item > summary:hover{background:#163b30}
         aladhan: "AlAdhan · Prayer Times API",
         ummahapi: "UmmahAPI · Prayer Times API",
         qasra: "QASRA · Salah API",
-        imsakiyem: "Imsakiyem · Diyanet Prayer Times API"
+        imsakiyem: "Imsakiyem · Diyanet Prayer Times API",
+        diyanet: "Diyanet · Prayer Times API v0.7.0"
       },
       lblApiProvider: "Provider / Method:",
       lblApiStatus: "Status & Latency:",
@@ -1605,7 +1608,8 @@ details.nav-item > summary:hover{background:#163b30}
         aladhan: "AlAdhan · gebedstijden-API",
         ummahapi: "UmmahAPI · gebedstijden-API",
         qasra: "QASRA · Salah API",
-        imsakiyem: "Imsakiyem · Diyanet gebedstijden-API"
+        imsakiyem: "Imsakiyem · Diyanet gebedstijden-API",
+        diyanet: "Diyanet · gebedstijden-API v0.7.0"
       },
       lblApiProvider: "Provider / Methode:",
       lblApiStatus: "Status & Latentie:",
@@ -1675,6 +1679,8 @@ details.nav-item > summary:hover{background:#163b30}
   const IMSAKIYEM_API_DOCUMENTATION_VERSION = "1.1.0";
   // Swagger 1.1.0 current routes: V2 locations and V2 prayer times.
   const IMSAKIYEM_API_V2_ROOT = "https://ezanvakti.imsakiyem.com/api/v2";
+  const DIYANET_EZANVAKTI_API_ROOT = "https://ezanvakti.emushaf.net";
+  const DIYANET_EZANVAKTI_TIMES_CACHE = new Map();
   const IMSAKIYEM_COUNTRY_DISTRICT_CACHE = new Map();
   const LOCATION_TRANSLATION_CACHE = new Map();
 
@@ -2182,6 +2188,8 @@ details.nav-item > summary:hover{background:#163b30}
 
   function getLocalizedLocationName(obj) {
     if (!obj) return "";
+     const isDiyanet=obj.catalogSource==="diyanet"||Object.prototype.hasOwnProperty.call(obj.sourceIds||{},"diyanet");
+     if(isDiyanet)return state.lang==="tr"?String(obj.nameTr||obj.apiName||obj.nameEn||""):String(obj.nameEn||obj.nameTr||obj.apiName||"");
     const isImsakiyem = obj.catalogSource === "imsakiyem" ||
       Object.prototype.hasOwnProperty.call(obj.sourceIds || {}, "imsakiyem");
     if (isImsakiyem) {
@@ -3604,7 +3612,127 @@ details.nav-item > summary:hover{background:#163b30}
     return allRows;
   }
 
+
+  function getDiyanetApiRows(payload) {
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (Array.isArray(payload?.items)) return payload.items;
+    if (Array.isArray(payload?.results)) return payload.results;
+    return [];
+  }
+  function makeDiyanetLocation(item, kind, parentCountryId = "", parentCityId = "") {
+    const fields = kind === "country" ? {id:"UlkeID",tr:"UlkeAdi",en:"UlkeAdiEn"}
+      : kind === "state" ? {id:"SehirID",tr:"SehirAdi",en:"SehirAdiEn"}
+      : {id:"IlceID",tr:"IlceAdi",en:"IlceAdiEn"};
+    const id=String(item?.[fields.id]??"").trim();
+    const nameTr=String(item?.[fields.tr]??"").trim(),nameEn=String(item?.[fields.en]??"").trim();
+    if(!id||(!nameTr&&!nameEn))return null;
+    const labelTr=nameTr||nameEn,labelEn=nameEn||nameTr;
+    return {
+      id,countryId:kind==="country"?id:String(parentCountryId||""),
+      ...(kind==="state"?{stateId:id}:{}),...(kind==="district"?{stateId:String(parentCityId||"")}:{}),
+      apiName:labelTr,name:labelTr,nameTr:labelTr,nameEn:labelEn,nameNl:labelEn,
+      iso2:kind==="country"?(countryIso2FromName(labelEn)||countryIso2FromName(labelTr)||""):"",
+      sourceIds:{diyanet:id},locationKind:kind,catalogSource:"diyanet"
+    };
+  }
+  async function loadDiyanetCountries() {
+    const requestId=Number(state._diyanetCountriesRequestId||0)+1;
+    state._diyanetCountriesRequestId=requestId;
+    const sel=$("countrySelect");sel.disabled=true;
+    sel.innerHTML='<option value="" disabled selected>'+escapeHtml(t("loadingList"))+'</option>';
+    let error=null,rows=[];
+    try {
+      const response=await fetchJsonWithTimeout(DIYANET_EZANVAKTI_API_ROOT+"/ulkeler",{timeoutMs:15000});
+      if(requestId!==state._diyanetCountriesRequestId||state.selectedApiMode!=="diyanet")return [];
+      rows=getDiyanetApiRows(response.data);
+    } catch(loadError){error=loadError;}
+    if(requestId!==state._diyanetCountriesRequestId||state.selectedApiMode!=="diyanet")return [];
+    const unique=new Map();
+    for(const row of rows){const country=makeDiyanetLocation(row,"country");if(country&&!unique.has(country.id))unique.set(country.id,country);}
+    const previous=state.selectedCountry;
+    state.countries=[...unique.values()].sort((a,b)=>getLocalizedLocationName(a,"country").localeCompare(getLocalizedLocationName(b,"country"),I18N[state.lang].locale,{sensitivity:"base"}));
+    if(previous){
+      const previousNames=new Set([previous.nameTr,previous.nameEn,previous.apiName].map(canonicalLocationNameKey).filter(Boolean));
+      state.selectedCountry=state.countries.find(country=>country.id===String(previous.id||"")||
+        (previous.iso2&&country.iso2===previous.iso2)||
+        [country.nameTr,country.nameEn].some(name=>previousNames.has(canonicalLocationNameKey(name))))||null;
+    }
+    if(!state.countries.length){
+      state.selectedCountry=null;sel.disabled=true;
+      sel.innerHTML='<option value="" disabled selected>'+escapeHtml(t("selectCountryOption"))+'</option>';
+      $("status").textContent=(state.lang==="tr"?"Diyanet ülke listesi alınamadı.":state.lang==="nl"?"De Diyanet-landenlijst kon niet worden geladen.":"The Diyanet country list could not be loaded.")+
+        (error?" ("+String(error.message||error)+")":"");
+      return [];
+    }
+    sel.disabled=false;renderCountrySelect();return state.countries;
+  }
+  async function loadDiyanetCities(countryObj,preselectCityId="") {
+    const requestId=Number(state._imsakiyemStatesRequestId||0)+1;
+    state._imsakiyemStatesRequestId=requestId;
+    const stateSel=$("stateSelect"),distSel=$("districtSelect");
+    state.states=[];state.districts=[];state.selectedState=null;state.selectedDistrict=null;
+    stateSel.disabled=true;stateSel.innerHTML='<option value="" disabled selected>'+escapeHtml(t("loadingList"))+'</option>';
+    distSel.disabled=true;distSel.innerHTML='<option value="" disabled selected>'+escapeHtml(t("selectDistrictOption"))+'</option>';
+    const countryId=String(countryObj?.id||"").trim();if(!countryId)return [];
+    const isStale=()=>requestId!==state._imsakiyemStatesRequestId||state.selectedApiMode!=="diyanet"||String(state.selectedCountry?.id||"")!==countryId;
+    try{
+      const response=await fetchJsonWithTimeout(DIYANET_EZANVAKTI_API_ROOT+"/sehirler/"+encodeURIComponent(countryId),{timeoutMs:15000});
+      if(isStale())return [];
+      const unique=new Map();
+      for(const row of getDiyanetApiRows(response.data)){const city=makeDiyanetLocation(row,"state",countryId);if(city&&!unique.has(city.id))unique.set(city.id,city);}
+      state.states=[...unique.values()];
+      if(preselectCityId){
+        const wanted=String(preselectCityId);
+        state.selectedState=state.states.find(item=>item.id===wanted||item.stateId===wanted||
+          canonicalLocationNameKey(item.nameTr)===canonicalLocationNameKey(wanted)||
+          canonicalLocationNameKey(item.nameEn)===canonicalLocationNameKey(wanted))||null;
+      }
+      renderStateSelect();
+      if(!state.states.length)$("status").textContent=state.lang==="tr"?"Diyanet bu ülke için şehir kaydı döndürmedi.":state.lang==="nl"?"Diyanet heeft geen steden voor dit land teruggegeven.":"Diyanet returned no cities for this country.";
+      return state.states;
+    }catch(error){
+      if(isStale())return [];
+      state.states=[];state.selectedState=null;renderStateSelect();
+      $("status").textContent=(state.lang==="tr"?"Diyanet şehir listesi alınamadı: ":state.lang==="nl"?"De Diyanet-stedenlijst kon niet worden geladen: ":"Could not load the Diyanet city list: ")+String(error.message||error);
+      return [];
+    }
+  }
+  async function loadDiyanetDistricts(cityObj,preselectDistrictId="") {
+    const requestId=Number(state._imsakiyemDistrictsRequestId||0)+1;
+    state._imsakiyemDistrictsRequestId=requestId;
+    const distSel=$("districtSelect");
+    state.districts=[];state.selectedDistrict=null;distSel.disabled=true;
+    distSel.innerHTML='<option value="" disabled selected>'+escapeHtml(t("loadingList"))+'</option>';
+    if(!cityObj||!state.selectedCountry)return [];
+    const countryId=String(state.selectedCountry.id||""),cityId=String(cityObj.id||"").trim();if(!cityId)return [];
+    const isStale=()=>requestId!==state._imsakiyemDistrictsRequestId||state.selectedApiMode!=="diyanet"||
+      String(state.selectedCountry?.id||"")!==countryId||String(state.selectedState?.id||"")!==cityId;
+    try{
+      const response=await fetchJsonWithTimeout(DIYANET_EZANVAKTI_API_ROOT+"/ilceler/"+encodeURIComponent(cityId),{timeoutMs:15000});
+      if(isStale())return [];
+      const unique=new Map();
+      for(const row of getDiyanetApiRows(response.data)){const district=makeDiyanetLocation(row,"district",countryId,cityId);if(district&&!unique.has(district.id))unique.set(district.id,district);}
+      state.districts=[...unique.values()];
+      if(preselectDistrictId){
+        const wanted=String(preselectDistrictId);
+        state.selectedDistrict=state.districts.find(item=>item.id===wanted||
+          canonicalLocationNameKey(item.nameTr)===canonicalLocationNameKey(wanted)||
+          canonicalLocationNameKey(item.nameEn)===canonicalLocationNameKey(wanted))||null;
+      }
+      renderDistrictSelect();
+      if(!state.districts.length)$("status").textContent=state.lang==="tr"?"Diyanet bu şehir için ilçe kaydı döndürmedi.":state.lang==="nl"?"Diyanet heeft geen districten voor deze stad teruggegeven.":"Diyanet returned no districts for this city.";
+      return state.districts;
+    }catch(error){
+      if(isStale())return [];
+      state.districts=[];state.selectedDistrict=null;renderDistrictSelect();
+      $("status").textContent=(state.lang==="tr"?"Diyanet ilçe listesi alınamadı: ":state.lang==="nl"?"De Diyanet-districtenlijst kon niet worden geladen: ":"Could not load the Diyanet district list: ")+String(error.message||error);
+      return [];
+    }
+  }
+
   async function loadCountries() {
+    if(state.selectedApiMode==="diyanet")return loadDiyanetCountries();
     const sel = $("countrySelect");
     sel.disabled = true;
     sel.innerHTML = '<option value="" disabled selected>' + escapeHtml(t("loadingList")) + '</option>';
@@ -3678,6 +3806,7 @@ details.nav-item > summary:hover{background:#163b30}
   }
 
   async function loadStatesForCountry(countryObj, preselectStateId = "") {
+    if(state.selectedApiMode==="diyanet")return loadDiyanetCities(countryObj,preselectStateId);
     const requestId = Number(state._imsakiyemStatesRequestId || 0) + 1;
     state._imsakiyemStatesRequestId = requestId;
     const stateSel = $("stateSelect");
@@ -3842,6 +3971,7 @@ details.nav-item > summary:hover{background:#163b30}
     return [...new Set(byId.values())];
   }
   async function loadDistrictsForState(stateObj, preselectDistrictId = "") {
+    if(state.selectedApiMode==="diyanet")return loadDiyanetDistricts(stateObj,preselectDistrictId);
     const requestId = Number(state._imsakiyemDistrictsRequestId || 0) + 1;
     state._imsakiyemDistrictsRequestId = requestId;
 
@@ -4557,7 +4687,7 @@ details.nav-item > summary:hover{background:#163b30}
   function currentDeviceTimezone(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||DEFAULT_ZONE;}catch(_){return DEFAULT_ZONE;}}
 function validTimezone(value){const zone=String(value||"").trim();if(!zone)return "";try{new Intl.DateTimeFormat("en",{timeZone:zone}).format(new Date());return zone;}catch(_){return "";}}
 function updateLocationProviderUI(){
-const mode=state.selectedApiMode||"auto",hierarchy=mode==="auto"||mode==="imsakiyem";$("locationHierarchyRow").style.display=hierarchy?"":"none";$("providerLocationFields").style.display=hierarchy?"none":"grid";
+const mode=state.selectedApiMode||"auto",hierarchy=mode==="auto"||mode==="imsakiyem"||mode==="diyanet";$("locationHierarchyRow").style.display=hierarchy?"":"none";$("providerLocationFields").style.display=hierarchy?"none":"grid";
 $("aladhanLocationFields").style.display=mode==="aladhan"?"":"none";$("ummahLocationFields").style.display=mode==="ummahapi"?"":"none";$("qasraLocationFields").style.display=mode==="qasra"?"":"none";
 const tr=state.lang==="tr",nl=state.lang==="nl";$("aladhanCountryLabel").textContent=tr?"Ülke:":nl?"Land:":"Country:";$("aladhanStateLabel").textContent=tr?"Eyalet / İl (isteğe bağlı):":nl?"Staat / provincie (optioneel):":"State / province (optional):";$("aladhanCityLabel").textContent=tr?"Şehir:":nl?"Stad:":"City:";
 $("aladhanApplyLocationBtn").textContent=tr?"Konumu uygula ve vakitleri getir":nl?"Locatie toepassen en tijden laden":"Apply location and load prayer times";$("ummahUseDeviceLocationBtn").textContent=tr?"Cihaz konumunu kullan":nl?"Apparaatlocatie gebruiken":"Use device location";$("ummahApplyCoordsBtn").textContent=tr?"Koordinatları uygula ve vakitleri getir":nl?"Coördinaten toepassen en tijden laden":"Apply coordinates and load times";
@@ -4697,10 +4827,10 @@ $("qasraTimezoneInput").value=zone;
 if(state.selectedApiMode==="qasra"){state.qasraPendingLocation={name:city,state:region,country,lat,lng,source:"saved"};$("qasraResolvedPlace").textContent=[city,region,country].filter(Boolean).join(" · ");$("qasraUsePendingPlaceBtn").disabled=false;}
 }
 async function switchPrayerApiMode(nextMode){
-const valid=["auto","aladhan","ummahapi","qasra","imsakiyem"],mode=valid.includes(nextMode)?nextMode:"auto",oldCountry=state.selectedCountry,oldState=state.selectedState,oldDistrict=state.selectedDistrict;
+const valid=["auto","aladhan","ummahapi","qasra","imsakiyem","diyanet"],mode=valid.includes(nextMode)?nextMode:"auto",oldCountry=state.selectedCountry,oldState=state.selectedState,oldDistrict=state.selectedDistrict;
 state.selectedApiMode=mode;state.actualApiMode="";state.todayData=null;
-if(mode==="auto"||mode==="imsakiyem"){
-state.selectedCountry=oldCountry;state.selectedState=oldState;state.selectedDistrict=oldDistrict;populatePrayerMethodOptions();await loadCountries();
+if(mode==="auto"||mode==="imsakiyem"||mode==="diyanet"){
+state.selectedCountry=oldCountry;state.selectedState=oldState;state.selectedDistrict=oldDistrict;populatePrayerMethodOptions();await loadCountries();if(mode==="diyanet")state.zone=currentDeviceTimezone();
 if(state.selectedCountry){await loadStatesForCountry(state.selectedCountry,oldState?.id||"");const match=findMatchingLocationRecordInList(state.states,oldState);state.selectedState=match||state.selectedState||null;
 if(state.selectedState){await loadDistrictsForState(state.selectedState);state.selectedDistrict=findMatchingLocationRecordInList(state.districts,oldDistrict);renderDistrictSelect();}}
 }else{state.countries=[];state.states=[];state.districts=[];state.selectedCountry=null;state.selectedState=null;state.selectedDistrict=null;}
@@ -4864,6 +4994,44 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
       httpStatus: String(status) + " OK · " + String(ms) + " ms",
       paramsSummary: buildDiyanetIdSummary()
     };
+  }
+
+
+  function getDiyanetDateKey(value){
+    const raw=String(value||"").trim(),iso=raw.match(/(\d{4}-\d{2}-\d{2})/);
+    if(iso)return iso[1];
+    const dotted=raw.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+    if(dotted)return dotted[3]+"-"+String(dotted[2]).padStart(2,"0")+"-"+String(dotted[1]).padStart(2,"0");
+    return "";
+  }
+  async function fetchFromDiyanet(p,districtObj,signal){
+    const districtId=String(districtObj?.sourceIds?.diyanet||districtObj?.id||"").trim();
+    if(!districtId)throw new Error("Seçilen Diyanet ilçesinin ID değeri bulunamadı.");
+    const monthKey=String(p.year)+"-"+String(p.month).padStart(2,"0"),cacheKey=districtId+"|"+monthKey;
+    const cached=DIYANET_EZANVAKTI_TIMES_CACHE.get(cacheKey);
+    let rows=cached&&cached.expiresAt>Date.now()?cached.rows:null;
+    let statusText="Önbellek · aylık veri";
+    const url=DIYANET_EZANVAKTI_API_ROOT+"/vakitler/"+encodeURIComponent(districtId);
+    if(!rows){
+      const response=await fetchJsonWithTimeout(url,{signal,timeoutMs:18000});
+      rows=getDiyanetApiRows(response.data);
+      if(!rows.length)throw new Error("Diyanet API vakit listesi boş veya beklenmeyen biçimde.");
+      DIYANET_EZANVAKTI_TIMES_CACHE.set(cacheKey,{rows,expiresAt:Date.now()+6*60*60*1000});
+      statusText=String(response.status)+" OK · "+String(response.ms)+" ms";
+    }
+    const isoDate=dateKey(p),dateFields=["MiladiTarihKisaIso8601","MiladiTarihUzunIso8601","MiladiTarihKisa","MiladiTarihUzun"];
+    const item=rows.find(row=>row&&dateFields.some(field=>getDiyanetDateKey(row[field])===isoDate));
+    if(!item)throw new Error("Diyanet API yanıtında "+isoDate+" tarihi için vakit kaydı bulunamadı.");
+    // API ISO timestamps use Turkey's timezone even outside Türkiye. Use raw HH:mm values.
+    const mapped=validateMappedTimes({
+      Fajr:cleanTime(item.Imsak),Sunrise:cleanTime(item.Gunes||item.GunesDogus),
+      Dhuhr:cleanTime(item.Ogle),Asr:cleanTime(item.Ikindi),Maghrib:cleanTime(item.Aksam),Isha:cleanTime(item.Yatsi)
+    });
+    const hijri=String(item.HicriTarihUzun||item.HicriTarihKisa||"").trim();
+    const locationLabel=[getLocalizedLocationName(state.selectedCountry),getLocalizedLocationName(state.selectedState),getLocalizedLocationName(districtObj)].filter(Boolean).join(" / ");
+    state.zone=currentDeviceTimezone();
+    return {mapped,hijri,sourceLabel:"Diyanet · Ezan Vakti API",providerName:"Diyanet Ezan Vakti API v0.7.0",
+      endpointUrl:url,httpStatus:statusText,paramsSummary:locationLabel||("İlçe ID: "+districtId)};
   }
 
   function parseAladhanRetryAfter(value) {
@@ -5085,6 +5253,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
   }
 
   async function fetchPrayerTimesByProvider(mode, p, isoDate, districtObj, signal) {
+    if (mode === "diyanet") return fetchFromDiyanet(p, districtObj, signal);
     if (mode === "imsakiyem") return fetchFromImsakiyem(isoDate, districtObj, signal);
     if (mode === "aladhan") return fetchFromAladhan(p, districtObj, signal);
     if (mode === "ummahapi") return fetchFromUmmahApi(p, districtObj, signal);
@@ -7200,7 +7369,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     if (["0","1"].includes(String(saved?.midnightMode))) state.midnightMode = String(saved.midnightMode);
     if (["general","ahmer","abyad"].includes(saved?.shafaqMode)) state.shafaqMode = saved.shafaqMode;
 
-    state.selectedApiMode = ["auto","aladhan","ummahapi","qasra","imsakiyem"].includes(saved?.apiMode) ? saved.apiMode : "auto";
+    state.selectedApiMode = ["auto","aladhan","ummahapi","qasra","imsakiyem","diyanet"].includes(saved?.apiMode) ? saved.apiMode : "auto";
     $("apiSelect").value = state.selectedApiMode;
     loadZikrPrefs();
     if (typeof saved?.volume === "number") {
@@ -7217,7 +7386,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     updateLocationProviderUI();
     renderEmptyPrayerPlaceholder(true);
 
-    if (state.selectedApiMode === "auto" || state.selectedApiMode === "imsakiyem") {
+    if (state.selectedApiMode === "auto" || state.selectedApiMode === "imsakiyem" || state.selectedApiMode === "diyanet") {
       await loadCountries();
       if (saved?.countryId) {
         const restoredCountry = state.countries.find(item =>
@@ -7225,7 +7394,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
         );
         if (restoredCountry) {
           state.selectedCountry = restoredCountry;
-          state.zone = detectTimezoneForCountry(restoredCountry);
+          state.zone = state.selectedApiMode === "diyanet" ? currentDeviceTimezone() : detectTimezoneForCountry(restoredCountry);
           renderCountrySelect();
           await loadStatesForCountry(restoredCountry, saved.stateId || "");
           if (state.selectedState) {
