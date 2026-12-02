@@ -270,6 +270,10 @@ textarea{min-height:76px;resize:vertical}
 .event-item-description{font-size:12px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
 .event-item button{flex:0 0 auto}
 .event-note{font-size:11px;color:var(--muted);margin:8px 2px 0}
+.event-drive-tools{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin-bottom:10px}
+.event-drive-status{font-size:12px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
+.event-drive-file{display:grid;gap:8px;margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:10px;background:#091d17}
+.event-drive-file[hidden],#eventForm[hidden]{display:none!important}
 @media(max-width:540px){.event-form-grid{grid-template-columns:1fr}.event-form-grid .event-wide{grid-column:auto}}
 
 /* Quote Box (Hadith & Dua) */
@@ -593,6 +597,7 @@ details.nav-item > summary:hover{background:#163b30}
   #quranLangBadge { display: none !important; }
  .quote-api-select{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;color:var(--muted);font-size:.88rem}.quote-api-select select{max-width:230px;min-width:170px}
 </style>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 <main>
@@ -922,7 +927,16 @@ details.nav-item > summary:hover{background:#163b30}
       <h2 id="eventsTitle">Etkinlikler</h2>
       <span class="badge" id="eventCountBadge">0</span>
     </div>
-    <form id="eventForm" class="control-grid">
+    <div class="event-drive-tools">
+      <button type="button" id="eventDriveConnectBtn">Google ile yönetici girişi</button>
+      <span class="event-drive-status" id="eventDriveStatus" role="status" aria-live="polite">Ortak etkinlik dosyası henüz kurulmadı.</span>
+    </div>
+    <div class="event-drive-file" id="eventDriveFileBox" hidden>
+      <label class="field-label" for="eventDriveFileIdOutput" id="eventDriveFileLabel">Ortak Drive dosya kimliği</label>
+      <input id="eventDriveFileIdOutput" type="text" readonly>
+      <button type="button" id="eventDriveCopyBtn">Dosya kimliğini kopyala</button>
+    </div>
+    <form id="eventForm" class="control-grid" hidden>
       <div class="event-form-grid">
         <div class="event-wide">
           <label class="field-label" for="eventTitleInput" id="eventTitleLabel">Etkinlik adı</label>
@@ -947,7 +961,7 @@ details.nav-item > summary:hover{background:#163b30}
     </form>
     <p class="status" id="eventStatus" role="status" aria-live="polite"></p>
     <div class="event-list" id="eventList" aria-live="polite"></div>
-    <p class="event-note" id="eventStorageNote">Etkinlikler bu tarayıcıda saklanır.</p>
+    <p class="event-note" id="eventStorageNote">Etkinlikler ortak Google Drive dosyasında saklanır.</p>
   </section>
 
   <section class="card" id="liveStreamsCard" aria-labelledby="liveStreamsTitle">
@@ -2017,24 +2031,48 @@ details.nav-item > summary:hover{background:#163b30}
       dateLabel: "Tarih", timeLabel: "Saat (isteğe bağlı)", descriptionLabel: "Açıklama (isteğe bağlı)",
       descriptionPlaceholder: "Etkinlik hakkında not", add: "Etkinlik ekle",
       empty: "Henüz etkinlik eklenmedi.", remove: "Sil", allDay: "Tüm gün",
-      past: "Geçmiş", storage: "Etkinlikler bu tarayıcıda saklanır.",
-      added: "Etkinlik eklendi.", deleted: "Etkinlik silindi.", invalid: "Etkinlik adı ve geçerli bir tarih girin."
+      past: "Geçmiş", storage: "Etkinlikler ortak Google Drive dosyasında saklanır.",
+      connect: "Google ile yönetici girişi", connecting: "Google Drive bağlanıyor...",
+      setupNeeded: "Ortak dosya henüz kurulmadı. Yönetici Google hesabıyla giriş yapabilir.",
+      setupSuccess: "Ortak dosya oluşturuldu. Herkesin senkronizasyonu için dosya kimliğini siteye eklemem gerekiyor.",
+      cloudLoading: "Ortak etkinlikler yükleniyor...", cloudReady: "Google Drive ile senkronize.",
+      managerConnected: "Google Drive yöneticisi bağlı", noAccess: "Bu Google hesabının ortak etkinlik dosyasını düzenleme yetkisi yok.",
+      cloudError: "Google Drive'a erişilemedi. API ayarlarını ve dosya paylaşımını kontrol edin.",
+      fileIdLabel: "Ortak Drive dosya kimliği", copyId: "Dosya kimliğini kopyala", copiedId: "Dosya kimliği kopyalandı.",
+      added: "Etkinlik eklendi ve senkronize edildi.", deleted: "Etkinlik silindi ve senkronize edildi.",
+      invalid: "Etkinlik adı ve geçerli bir tarih girin."
     },
     en: {
       title: "Events", titleLabel: "Event name", titlePlaceholder: "Event title",
       dateLabel: "Date", timeLabel: "Time (optional)", descriptionLabel: "Description (optional)",
       descriptionPlaceholder: "Add a note about this event", add: "Add event",
       empty: "No events have been added yet.", remove: "Delete", allDay: "All day",
-      past: "Past", storage: "Events are stored in this browser.",
-      added: "Event added.", deleted: "Event deleted.", invalid: "Enter an event name and a valid date."
+      past: "Past", storage: "Events are stored in a shared Google Drive file.",
+      connect: "Administrator sign-in with Google", connecting: "Connecting to Google Drive...",
+      setupNeeded: "The shared file is not set up yet. The administrator can sign in with Google.",
+      setupSuccess: "The shared file was created. Send its file ID so I can add it to the site for all visitors.",
+      cloudLoading: "Loading shared events...", cloudReady: "Synced with Google Drive.",
+      managerConnected: "Google Drive administrator connected", noAccess: "This Google account cannot edit the shared events file.",
+      cloudError: "Could not access Google Drive. Check API settings and file sharing.",
+      fileIdLabel: "Shared Drive file ID", copyId: "Copy file ID", copiedId: "File ID copied.",
+      added: "Event added and synchronized.", deleted: "Event deleted and synchronized.",
+      invalid: "Enter an event name and a valid date."
     },
     nl: {
       title: "Evenementen", titleLabel: "Naam evenement", titlePlaceholder: "Titel van het evenement",
       dateLabel: "Datum", timeLabel: "Tijd (optioneel)", descriptionLabel: "Beschrijving (optioneel)",
       descriptionPlaceholder: "Notitie over dit evenement", add: "Evenement toevoegen",
       empty: "Er zijn nog geen evenementen toegevoegd.", remove: "Verwijderen", allDay: "Hele dag",
-      past: "Voorbij", storage: "Evenementen worden in deze browser opgeslagen.",
-      added: "Evenement toegevoegd.", deleted: "Evenement verwijderd.", invalid: "Vul een naam en een geldige datum in."
+      past: "Voorbij", storage: "Evenementen worden opgeslagen in een gedeeld Google Drive-bestand.",
+      connect: "Inloggen als beheerder met Google", connecting: "Verbinding maken met Google Drive...",
+      setupNeeded: "Het gedeelde bestand is nog niet ingesteld. De beheerder kan inloggen met Google.",
+      setupSuccess: "Het gedeelde bestand is gemaakt. Stuur de bestands-ID zodat ik deze voor alle bezoekers aan de site kan toevoegen.",
+      cloudLoading: "Gedeelde evenementen laden...", cloudReady: "Gesynchroniseerd met Google Drive.",
+      managerConnected: "Google Drive-beheerder verbonden", noAccess: "Dit Google-account mag het gedeelde evenementenbestand niet bewerken.",
+      cloudError: "Geen toegang tot Google Drive. Controleer de API-instellingen en het delen van het bestand.",
+      fileIdLabel: "Gedeelde Drive-bestands-ID", copyId: "Bestands-ID kopiëren", copiedId: "Bestands-ID gekopieerd.",
+      added: "Evenement toegevoegd en gesynchroniseerd.", deleted: "Evenement verwijderd en gesynchroniseerd.",
+      invalid: "Vul een naam en een geldige datum in."
     }
   };
   const eventText = key => EVENT_I18N[state.lang]?.[key] || EVENT_I18N.en[key] || key;
@@ -4168,6 +4206,33 @@ details.nav-item > summary:hover{background:#163b30}
   }
 
   const EVENT_STORAGE_KEY = "vakit_user_events_v1";
+  const EVENT_DRIVE_CONFIG = Object.freeze({
+    clientId: "733685117027-uo7p038gp0a8rdj0se6et856hfct4k62.apps.googleusercontent.com",
+    apiKey: "AIzaSyBleSg59muDHo6qU3RanhE3AY6qf71Id1c",
+    scope: "https://www.googleapis.com/auth/drive.file"
+  });
+  // Filled in after the administrator creates the first shared Drive file.
+  const EVENT_DRIVE_FILE_ID = "";
+  const EVENT_DRIVE_LOCAL_FILE_KEY = "vakit_shared_events_drive_file_v1";
+  let eventDriveAccessToken = "";
+  let eventDriveTokenClient = null;
+  let eventDrivePollTimer = 0;
+  let canManageEvents = false;
+
+  function normalizeEventList(items) {
+    return Array.isArray(items) ? items.filter(item =>
+      item && typeof item === "object" &&
+      typeof item.id === "string" &&
+      typeof item.title === "string" && item.title.trim() &&
+      isValidEventDate(item.date) &&
+      (!item.time || /^\d{2}:\d{2}$/.test(String(item.time))) &&
+      (!item.description || typeof item.description === "string")
+    ).map(item => ({
+      id: item.id, title: item.title.trim().slice(0, 120), date: item.date,
+      time: item.time || "", description: String(item.description || "").slice(0, 500)
+    })) : [];
+  }
+
   function isValidEventDate(value) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) return false;
     const parts = value.split("-").map(Number);
@@ -4180,17 +4245,7 @@ details.nav-item > summary:hover{background:#163b30}
   function loadSavedEvents() {
     try {
       const parsed = JSON.parse(localStorage.getItem(EVENT_STORAGE_KEY) || "[]");
-      state.events = Array.isArray(parsed) ? parsed.filter(item =>
-        item && typeof item === "object" &&
-        typeof item.id === "string" &&
-        typeof item.title === "string" && item.title.trim() &&
-        isValidEventDate(item.date) &&
-        (!item.time || /^\d{2}:\d{2}$/.test(String(item.time))) &&
-        (!item.description || typeof item.description === "string")
-      ).map(item => ({
-        id: item.id, title: item.title.slice(0, 120), date: item.date,
-        time: item.time || "", description: String(item.description || "").slice(0, 500)
-      })) : [];
+      state.events = normalizeEventList(parsed);
     } catch (_) { state.events = []; }
   }
 
@@ -4201,6 +4256,190 @@ details.nav-item > summary:hover{background:#163b30}
         ? "Tarayıcı depolaması kullanılamıyor; etkinlik kaydedilemedi."
         : state.lang === "nl" ? "Browseropslag is niet beschikbaar; evenement niet opgeslagen."
         : "Browser storage is unavailable; the event could not be saved.";
+    }
+  }
+
+  function eventDriveApiUrl(path, params = {}) {
+    const url = new URL("https://www.googleapis.com/drive/v3/" + path);
+    url.searchParams.set("key", EVENT_DRIVE_CONFIG.apiKey);
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
+    }
+    return url.toString();
+  }
+
+  async function eventDriveAuthorizedRequest(path, options = {}) {
+    if (!eventDriveAccessToken) throw new Error("Google Drive oturumu yok. Yeniden giriş yapın.");
+    const response = await fetch(eventDriveApiUrl(path, options.params || {}), {
+      method: options.method || "GET",
+      cache: "no-store",
+      headers: {
+        Authorization: "Bearer " + eventDriveAccessToken,
+        ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(options.headers || {})
+      },
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {})
+    });
+    if (!response.ok) {
+      let detail = "";
+      try { detail = (await response.json())?.error?.message || ""; } catch (_) {}
+      throw new Error("Google Drive HTTP " + response.status + (detail ? ": " + detail : ""));
+    }
+    return response.status === 204 ? null : response.json();
+  }
+
+  async function loadPublicEventsFromDrive(showStatus = false) {
+    if (!state.eventDriveFileId) return false;
+    try {
+      const url = "https://www.googleapis.com/drive/v3/files/" +
+        encodeURIComponent(state.eventDriveFileId) + "?alt=media&key=" +
+        encodeURIComponent(EVENT_DRIVE_CONFIG.apiKey) + "&v=" + Date.now();
+      const response = await fetch(url, { cache: "no-store", headers: { Accept: "application/json" } });
+      if (!response.ok) throw new Error("Google Drive HTTP " + response.status);
+      const data = await response.json();
+      state.events = normalizeEventList(Array.isArray(data) ? data : data?.events);
+      saveUserEvents();
+      renderUserEvents();
+      if (showStatus) $("eventDriveStatus").textContent = eventText("cloudReady");
+      return true;
+    } catch (error) {
+      if (showStatus) $("eventDriveStatus").textContent = eventText("cloudError") + " " + (error.message || "");
+      return false;
+    }
+  }
+
+  async function saveEventsToDrive() {
+    if (!canManageEvents || !state.eventDriveFileId) throw new Error(eventText("noAccess"));
+    const url = "https://www.googleapis.com/upload/drive/v3/files/" +
+      encodeURIComponent(state.eventDriveFileId) + "?uploadType=media&key=" +
+      encodeURIComponent(EVENT_DRIVE_CONFIG.apiKey);
+    const response = await fetch(url, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer " + eventDriveAccessToken,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), events: state.events })
+    });
+    if (!response.ok) {
+      let detail = "";
+      try { detail = (await response.json())?.error?.message || ""; } catch (_) {}
+      throw new Error("Google Drive HTTP " + response.status + (detail ? ": " + detail : ""));
+    }
+    saveUserEvents();
+    $("eventDriveStatus").textContent = eventText("cloudReady");
+  }
+
+  function showEventDriveFileId(fileId) {
+    $("eventDriveFileBox").hidden = !fileId;
+    $("eventDriveFileIdOutput").value = fileId || "";
+  }
+
+  function setEventDriveManagerMode(enabled) {
+    canManageEvents = !!enabled;
+    $("eventForm").hidden = !canManageEvents;
+    $("eventDriveConnectBtn").textContent = canManageEvents ? eventText("managerConnected") : eventText("connect");
+    renderUserEvents();
+  }
+
+  async function createSharedEventFile() {
+    const file = await eventDriveAuthorizedRequest("files?fields=id,name,webViewLink", {
+      method: "POST",
+      body: {
+        name: "Vakit ortak etkinlikleri.json",
+        mimeType: "application/json",
+        description: "Vakit web uygulamasının ortak etkinlik listesi"
+      }
+    });
+    if (!file?.id) throw new Error("Google Drive ortak dosya kimliği döndürmedi.");
+    state.eventDriveFileId = file.id;
+    localStorage.setItem(EVENT_DRIVE_LOCAL_FILE_KEY, file.id);
+    await eventDriveAuthorizedRequest("files/" + encodeURIComponent(file.id) + "/permissions?fields=id,type,role", {
+      method: "POST",
+      body: { type: "anyone", role: "reader" }
+    });
+    showEventDriveFileId(file.id);
+    setEventDriveManagerMode(true);
+    await saveEventsToDrive();
+    $("eventDriveStatus").textContent = eventText("setupSuccess");
+  }
+
+  async function handleEventDriveOAuthResponse(response) {
+    if (response?.error || !response?.access_token) {
+      $("eventDriveStatus").textContent = eventText("cloudError");
+      return;
+    }
+    eventDriveAccessToken = response.access_token;
+    try {
+      if (!state.eventDriveFileId) {
+        await createSharedEventFile();
+        return;
+      }
+      const metadata = await eventDriveAuthorizedRequest("files/" +
+        encodeURIComponent(state.eventDriveFileId) + "?fields=id,name,capabilities(canEdit)");
+      if (!metadata?.capabilities?.canEdit) {
+        setEventDriveManagerMode(false);
+        $("eventDriveStatus").textContent = eventText("noAccess");
+        eventDriveAccessToken = "";
+        return;
+      }
+      setEventDriveManagerMode(true);
+      showEventDriveFileId(state.eventDriveFileId);
+      await loadPublicEventsFromDrive(true);
+      if (eventDrivePollTimer) clearInterval(eventDrivePollTimer);
+      eventDrivePollTimer = setInterval(() => loadPublicEventsFromDrive(false), 30000);
+    } catch (error) {
+      setEventDriveManagerMode(false);
+      $("eventDriveStatus").textContent = eventText("cloudError") + " " + (error.message || "");
+      eventDriveAccessToken = "";
+    }
+  }
+
+  function startEventDriveLogin() {
+    if (!window.google?.accounts?.oauth2) {
+      $("eventDriveStatus").textContent = "Google giriş hizmeti yüklenemedi. Sayfayı yenileyin.";
+      return;
+    }
+    if (!eventDriveTokenClient) {
+      eventDriveTokenClient = window.google.accounts.oauth2.initTokenClient({
+        client_id: EVENT_DRIVE_CONFIG.clientId,
+        scope: EVENT_DRIVE_CONFIG.scope,
+        callback: handleEventDriveOAuthResponse,
+        error_callback: error => { $("eventDriveStatus").textContent = error?.message || eventText("cloudError"); }
+      });
+    }
+    $("eventDriveStatus").textContent = eventText("connecting");
+    eventDriveTokenClient.requestAccessToken({ prompt: "consent" });
+  }
+
+  function initializeEventDrive() {
+    state.eventDriveFileId = EVENT_DRIVE_FILE_ID || localStorage.getItem(EVENT_DRIVE_LOCAL_FILE_KEY) || "";
+    $("eventDriveConnectBtn").addEventListener("click", startEventDriveLogin);
+    $("eventDriveCopyBtn").addEventListener("click", async () => {
+      const value = $("eventDriveFileIdOutput").value;
+      if (!value) return;
+      try {
+        await navigator.clipboard.writeText(value);
+        $("eventDriveStatus").textContent = eventText("copiedId");
+      } catch (_) {
+        $("eventDriveFileIdOutput").focus();
+        $("eventDriveFileIdOutput").select();
+      }
+    });
+    $("eventDriveFileLabel").textContent = eventText("fileIdLabel");
+    $("eventDriveCopyBtn").textContent = eventText("copyId");
+    $("eventStorageNote").textContent = eventText("storage");
+    $("eventDriveConnectBtn").textContent = canManageEvents ? eventText("managerConnected") : eventText("connect");
+    $("eventDriveFileLabel").textContent = eventText("fileIdLabel");
+    $("eventDriveCopyBtn").textContent = eventText("copyId");
+    setEventDriveManagerMode(false);
+    if (state.eventDriveFileId) {
+      $("eventDriveStatus").textContent = eventText("cloudLoading");
+      showEventDriveFileId("");
+      loadPublicEventsFromDrive(true);
+      eventDrivePollTimer = setInterval(() => loadPublicEventsFromDrive(false), 30000);
+    } else {
+      $("eventDriveStatus").textContent = eventText("setupNeeded");
     }
   }
 
@@ -4258,18 +4497,28 @@ details.nav-item > summary:hover{background:#163b30}
         description.textContent = item.description;
         main.appendChild(description);
       }
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "mini-btn";
-      remove.textContent = eventText("remove");
-      remove.setAttribute("aria-label", eventText("remove") + ": " + item.title);
-      remove.addEventListener("click", () => {
-        state.events = state.events.filter(event => event.id !== item.id);
-        saveUserEvents();
-        $("eventStatus").textContent = eventText("deleted");
-        renderUserEvents();
-      });
-      row.append(main, remove);
+      if (canManageEvents) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "mini-btn";
+        remove.textContent = eventText("remove");
+        remove.setAttribute("aria-label", eventText("remove") + ": " + item.title);
+        remove.addEventListener("click", async () => {
+          const previous = state.events;
+          state.events = state.events.filter(event => event.id !== item.id);
+          renderUserEvents();
+          try {
+            await saveEventsToDrive();
+            $("eventStatus").textContent = eventText("deleted");
+          } catch (error) {
+            state.events = previous;
+            renderUserEvents();
+            $("eventStatus").textContent = error.message || eventText("cloudError");
+          }
+        });
+        row.appendChild(remove);
+      }
+      row.prepend(main);
       list.appendChild(row);
     }
   }
@@ -4284,6 +4533,9 @@ details.nav-item > summary:hover{background:#163b30}
     $("eventDescriptionInput").placeholder = eventText("descriptionPlaceholder");
     $("eventAddBtn").textContent = eventText("add");
     $("eventStorageNote").textContent = eventText("storage");
+    $("eventDriveConnectBtn").textContent = canManageEvents ? eventText("managerConnected") : eventText("connect");
+    $("eventDriveFileLabel").textContent = eventText("fileIdLabel");
+    $("eventDriveCopyBtn").textContent = eventText("copyId");
     if (!$("eventDateInput").value) $("eventDateInput").value = dateKey(localParts());
     renderUserEvents();
   }
@@ -6687,7 +6939,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
       updateZikrUI();
     });
 
-    $("eventForm").addEventListener("submit", event => {
+    $("eventForm").addEventListener("submit", async event => {
       event.preventDefault();
       const title = $("eventTitleInput").value.trim();
       const date = $("eventDateInput").value;
@@ -6697,17 +6949,24 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
         $("eventStatus").textContent = eventText("invalid");
         return;
       }
-      state.events.push({
+      const previous = state.events;
+      state.events = [...state.events, {
         id: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8),
         title: title.slice(0, 120), date, time,
         description: description.slice(0, 500)
-      });
-      saveUserEvents();
-      $("eventForm").reset();
-      $("eventDateInput").value = dateKey(localParts());
-      $("eventStatus").textContent = eventText("added");
+      }];
       renderUserEvents();
-      $("eventTitleInput").focus();
+      try {
+        await saveEventsToDrive();
+        $("eventForm").reset();
+        $("eventDateInput").value = dateKey(localParts());
+        $("eventStatus").textContent = eventText("added");
+        $("eventTitleInput").focus();
+      } catch (error) {
+        state.events = previous;
+        renderUserEvents();
+        $("eventStatus").textContent = error.message || eventText("cloudError");
+      }
     });
 
     $("countrySelect").addEventListener("change", async e => {
@@ -6951,6 +7210,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
 
     await Persistence.restoreAllAudioTracks();
     loadSavedEvents();
+    initializeEventDrive();
     applyLanguageUI(false);
     populatePrayerMethodOptions();
     updateLocationProviderUI();
