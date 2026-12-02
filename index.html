@@ -4412,6 +4412,83 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     };
   }
 
+  function parseAladhanRetryAfter(value) {
+    const raw = String(value || "").trim();
+    if (!raw) return 0;
+    const seconds = Number(raw);
+    if (Number.isFinite(seconds) && seconds >= 0) return Math.min(10000, Math.round(seconds * 1000));
+    const dateMs = Date.parse(raw);
+    return Number.isFinite(dateMs) ? Math.min(10000, Math.max(0, dateMs - Date.now())) : 0;
+  }
+
+  function waitForAladhanRetry(ms, signal) {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) return reject(new Error("Aborted"));
+      const timer = setTimeout(done, ms);
+      function done() {
+        signal?.removeEventListener("abort", aborted);
+        resolve();
+      }
+      function aborted() {
+        clearTimeout(timer);
+        reject(new Error("Aborted"));
+      }
+      signal?.addEventListener("abort", aborted, { once: true });
+    });
+  }
+
+  async function fetchAladhanJsonWithRetry(url, { signal, timeoutMs = FETCH_TIMEOUT_MS } = {}) {
+    const maxAttempts = 3;
+    let lastError;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      if (signal?.aborted) throw new Error("Aborted");
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(new Error("AlAdhan request timed out")), timeoutMs);
+      const onAbort = () => controller.abort(signal.reason || new Error("Aborted"));
+      signal?.addEventListener("abort", onAbort, { once: true });
+      const started = performance.now();
+      try {
+        const response = await fetch(url, {
+          method: "GET",
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+          signal: controller.signal
+        });
+        const ms = Math.round(performance.now() - started);
+        if (!response.ok) {
+          const error = new Error("HTTP " + response.status);
+          error.status = response.status;
+          error.retryAfter = response.headers.get("Retry-After") || "";
+          error.transient = [502, 503, 504].includes(response.status);
+          throw error;
+        }
+        const data = await response.json();
+        return { data, status: response.status, ms };
+      } catch (error) {
+        if (signal?.aborted) throw new Error("Aborted");
+        lastError = error;
+        const timedOut = controller.signal.aborted;
+        const networkFailure = error instanceof TypeError;
+        const shouldRetry = error.transient === true || networkFailure || timedOut;
+        if (!shouldRetry || attempt === maxAttempts - 1) break;
+        const retryDelay = parseAladhanRetryAfter(error.retryAfter) || (750 * (2 ** attempt));
+        await waitForAladhanRetry(retryDelay, signal);
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+      }
+    }
+    if (lastError?.status === 503) {
+      throw new Error("AlAdhan sunucusu geçici olarak 503 Service Unavailable döndürdü. 3 deneme yapıldı; daha sonra tekrar deneyin.");
+    }
+    if (lastError?.status === 502 || lastError?.status === 504) {
+      throw new Error("AlAdhan geçici sunucu hatası (HTTP " + lastError.status + "). 3 deneme yapıldı.");
+    }
+    if (lastError?.status) throw new Error("AlAdhan API isteği başarısız: HTTP " + lastError.status);
+    if (lastError) throw new Error("AlAdhan API bağlantı hatası: " + String(lastError.message || lastError));
+    throw new Error("AlAdhan API isteği başarısız oldu.");
+  }
+
   async function fetchFromAladhan(p, districtObj, signal) {
     const compactDate = p.day + "-" + p.month + "-" + p.year;
     const method = getSelectedPrayerMethod();
@@ -4421,6 +4498,7 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
       school: state.prayerSchool === "hanafi" ? "1" : "0"
     });
     if (state.selectedState?.apiName || state.selectedState?.nameEn) params.set("state", getApiQueryEn(state.selectedState));
+    if (validTimezone(state.zone)) params.set("timezonestring", state.zone);
     if (method.aladhan !== "" && method.aladhan !== undefined) params.set("method", String(method.aladhan));
     else params.set("method", isTurkeyCountry(state.selectedCountry) ? "13" : "3");
     if (state.prayerMethod === "moonsighting") params.set("shafaq", state.shafaqMode || "general");
@@ -4436,8 +4514,11 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
     }
     params.set("midnightMode", state.midnightMode === "1" ? "1" : "0");
     const url = "https://api.aladhan.com/v1/timingsByCity/" + compactDate + "?" + params.toString();
-    const { data: j, status, ms } = await fetchJsonWithTimeout(url, { signal });
-    if (j.code !== 200 || !j.data?.timings) throw new Error("AlAdhan data error");
+    const { data: j, status, ms } = await fetchAladhanJsonWithRetry(url, { signal });
+    if (j?.code !== 200 || !j.data?.timings) {
+      const apiMessage = String(j?.data?.message || j?.message || "Geçersiz API yanıtı");
+      throw new Error("AlAdhan veri hatası: " + apiMessage);
+    }
     const tm = j.data.timings;
     const mapped = validateMappedTimes({
       Fajr: cleanTime(tm.Fajr),
