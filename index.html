@@ -6979,6 +6979,8 @@ populatePrayerMethodOptions();updateLocationProviderUI();Persistence.savePrefs()
 
     updateLocationProviderUI();
     updateCityHeaderAndFooter();
+    $("eventDateInput").value = dateKey(localParts());
+    renderUserEvents();
     if (state.selectedDistrict && state.selectedApiMode) {
       loadTimes({ silentHourly: false });
     } else {
