@@ -2667,7 +2667,7 @@ details.nav-item > summary:hover{background:#163b30}
     throw lastError || new Error("Google Translate request failed");
   }
 
-  async function translateReligiousTextWithGoogle(rawText, fromLang, toLang, signal) {
+  async function translateReligiousTextWithGoogle(rawText, fromLang, toLang, signal, options = {}) {
     const original = String(rawText ?? "");
     const requestedFrom = String(fromLang || "auto").toLowerCase().split("-")[0];
     const to = String(toLang || state.lang || "tr").toLowerCase();
@@ -2687,6 +2687,7 @@ details.nav-item > summary:hover{background:#163b30}
     if (GOOGLE_RELIGIOUS_TRANSLATION_CACHE.has(cacheKey)) {
       return GOOGLE_RELIGIOUS_TRANSLATION_CACHE.get(cacheKey);
     }
+    const allowMyMemoryFallback = options.allowMyMemoryFallback !== false;
 
     const translatedLines = [];
     for (const line of original.split(/(\r?\n)/)) {
@@ -2703,7 +2704,7 @@ details.nav-item > summary:hover{background:#163b30}
           translatedChunks.push(await translateChunkWithGoogleFallback(chunk, from, to, signal));
         } catch (googleError) {
           if (signal?.aborted) throw googleError;
-          if (!supportedSources.includes(from)) throw googleError;
+          if (!allowMyMemoryFallback || !supportedSources.includes(from)) throw googleError;
           // Google remains primary; use MyMemory for this chunk only when Google
           // is temporarily unavailable or rate-limited. This shared fallback also
           // covers country, state/province and city/district location labels.
@@ -2723,9 +2724,10 @@ details.nav-item > summary:hover{background:#163b30}
     return translated;
   }
 
-  async function translateReligiousText(rawText, fromLang, toLang, signal) {
-    // Hadith and Quran use Google Translate directly; MyMemory is only the backup.
-    return translateReligiousTextWithGoogle(rawText, fromLang, toLang, signal);
+  async function translateReligiousText(rawText, fromLang, toLang, signal, options = {}) {
+    // Hadith and Quran retain Google -> MyMemory fallback. Risale Dutch can
+    // request Google-only mode to avoid contaminated translation-memory output.
+    return translateReligiousTextWithGoogle(rawText, fromLang, toLang, signal, options);
   }
 
   /* ==========================================================================
@@ -7117,9 +7119,29 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
         return;
       }
 
-      // Google Translate is primary; MyMemory is used only if Google is unavailable.
-      const translated = await translateReligiousText(original, sourceLang, target, signal);
+      // A cached Dutch Risale translation can contain a previous contaminated
+      // answer. Remove only this Turkish -> Dutch entry and persist the cleanup.
+      if (kind === "risale" && target === "nl") {
+        const dutchCacheKey = "tr|nl|" + original;
+        if (GOOGLE_RELIGIOUS_TRANSLATION_CACHE.delete(dutchCacheKey)) {
+          persistTranslationCache(GOOGLE_RELIGIOUS_TRANSLATION_CACHE, "vakit.translation.google.v1");
+        }
+      }
+
+      // Risale Turkish -> Dutch uses Google only. Other quote translations keep
+      // the normal Google -> MyMemory fallback.
+      const translated = await translateReligiousText(
+        original, sourceLang, target, signal,
+        { allowMyMemoryFallback: !(kind === "risale" && target === "nl") }
+      );
       if (signal.aborted || state[config.sourceKey] !== original) return;
+
+      // Reject the known unrelated Dutch SEO/spam phrase rather than displaying
+      // it as if it were a faithful translation of Risale-i Nur.
+      if (kind === "risale" && target === "nl" &&
+          /de beste manier om geld te verdienen|geld verdienen met internet/i.test(translated)) {
+        throw new Error("Hollandaca çeviri tutarsız içerik içeriyor; yeniden deneyin.");
+      }
       if (output) { output.textContent = translated; output.hidden = false; output.lang = target; }
       if (status) status.textContent = t("translationReady");
     } catch (error) {
