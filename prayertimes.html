@@ -1922,7 +1922,8 @@ details.nav-item > summary:hover{background:#163b30}
       getImsakiyemExplicitEnglishLabel(item?.translations) ||
       getImsakiyemExplicitEnglishLabel(item?.names) || "";
     const displayTr = rawTr || (kind === "country" ? sourceEn : "");
-    const displayEn = sourceEn || (kind === "country" ? displayTr : "");
+    // Keep an English fallback only when it was explicitly supplied by the API.
+    const displayEn = sourceEn;
     if (!id || (!displayTr && !displayEn) || isNonAdministrativeLocationName(displayTr, displayEn)) return null;
     const geo = item?.coordinates || item?.coordinate || item?.location || item?.geo || {};
     const latRaw = item?.latitude ?? item?.lat ?? item?.Latitude ?? item?.Lat ?? geo?.latitude ?? geo?.lat ?? geo?.Latitude ?? geo?.y;
@@ -1942,6 +1943,7 @@ details.nav-item > summary:hover{background:#163b30}
       apiName: displayTr, nameTr: displayTr, nameEn: displayEn, nameNl: displayEn,
       nameAliases: [...new Set([displayTr, displayEn, ...collectApiLocationNameAliases(item)].filter(Boolean))],
       sourceNameLang: sourceEn ? (rawTr ? "tr/en" : "en") : "tr",
+      hasExplicitEnglishName: !!sourceEn,
       adminRegion, tz: item?.timezone || item?.time_zone || item?.tz || item?.timezone_id || item?.timezoneId || "",
       iso2: countryIso, ...(hasCoords ? { lat: latitude, lng: longitude } : {}),
       ...(item?.updatedAt || item?.updated_at ? { apiUpdatedAt: item.updatedAt || item.updated_at } : {}),
@@ -1952,40 +1954,42 @@ details.nav-item > summary:hover{background:#163b30}
 
   async function localizeLocationRecords(records, targetLang = state.lang) {
     const list = Array.isArray(records) ? records : [];
-    const target = String(targetLang || state.lang || "tr").toLowerCase();
-    if (target === "tr" || !["en", "nl"].includes(target) || !list.length) return list;
+    const requestedLang = String(targetLang || state.lang || "tr").toLowerCase();
+    // The location catalogue is English in both non-Turkish interface languages.
+    const target = requestedLang === "nl" ? "en" : requestedLang;
+    if (target === "tr" || target !== "en" || !list.length) return list;
 
     const candidates = list.filter(item =>
       item && (item.catalogSource === "imsakiyem" ||
-        Object.prototype.hasOwnProperty.call(item.sourceIds || {}, "imsakiyem"))
+        Object.prototype.hasOwnProperty.call(item.sourceIds || {}, "imsakiyem")) &&
+      item.hasExplicitEnglishName !== true &&
+      item.sourceNameLang !== "en" && item.sourceNameLang !== "tr/en"
     );
     let cursor = 0;
     const worker = async () => {
       while (cursor < candidates.length) {
         const item = candidates[cursor++];
-        const rawSource = item.nameTr || item.apiName || item.name || item.nameEn || "";
+        const rawSource = item.nameTr || item.apiName || item.name || "";
         const source = fixTurkishText(getLocationDisplaySourceName(item, rawSource));
         if (!source) continue;
-        if (item.displayNames?.[target] && item.displayNames[target] !== source) continue;
-        // Use the language supplied by the location API instead of guessing from a place name.
-        // Records with both Turkish and English labels use the Turkish label above as the source.
+        if (item.displayNames?.en && item.displayNames.en !== source) continue;
         const sourceLang = item.sourceNameLang === "en" || (!item.nameTr && item.nameEn) ? "en" : "tr";
-        const cacheKey = sourceLang + "|" + target + "|" + source;
+        const cacheKey = sourceLang + "|en|" + source;
         let pending = GOOGLE_LOCATION_TRANSLATION_CACHE.get(cacheKey);
         try {
           if (!pending) {
-            // Google is primary; translateReligiousTextWithGoogle uses MyMemory for this name if Google fails.
-            pending = translateReligiousTextWithGoogle(source, sourceLang, target);
+            // Use an English label for both English and Dutch UI; MyMemory remains a fallback.
+            pending = translateReligiousTextWithGoogle(source, sourceLang, "en");
             GOOGLE_LOCATION_TRANSLATION_CACHE.set(cacheKey, pending);
           }
           const translated = await pending;
-          if (state.lang !== target || !translated) continue;
-          item.displayNames = { ...(item.displayNames || {}), [target]: translated };
+          if (state.lang !== requestedLang || !translated) continue;
+          item.displayNames = { ...(item.displayNames || {}), en: translated };
         } catch (_) {
           if (GOOGLE_LOCATION_TRANSLATION_CACHE.get(cacheKey) === pending) {
             GOOGLE_LOCATION_TRANSLATION_CACHE.delete(cacheKey);
           }
-          // Keep the API's Turkish name visible if translation is temporarily unavailable.
+          // Keep the API's original label visible if translation is temporarily unavailable.
         }
       }
     };
@@ -2255,12 +2259,17 @@ details.nav-item > summary:hover{background:#163b30}
     const isImsakiyem = obj.catalogSource === "imsakiyem" ||
       Object.prototype.hasOwnProperty.call(obj.sourceIds || {}, "imsakiyem");
     if (isImsakiyem) {
-      // The API's Turkish label is the source. English and Dutch labels are
-      // generated with the same Google Translate flow used for Hadith/Quran.
       const sourceName = obj.nameTr || obj.apiName || obj.name || obj.nameEn || obj.nameNl || "";
       const displaySourceName = getLocationDisplaySourceName(obj, sourceName);
       if (state.lang === "tr") return displaySourceName;
-      return String(obj.displayNames?.[state.lang] || displaySourceName || "");
+
+      // İmsakiyem's explicit name_en is used in both English and Dutch UI.
+      // Only translate the Turkish source to English when the API has no
+      // English label for this location.
+      const englishName = String(obj.nameEn || "").trim();
+      const hasEnglishApiName = obj.hasExplicitEnglishName === true ||
+        obj.sourceNameLang === "en" || obj.sourceNameLang === "tr/en";
+      return String((hasEnglishApiName && englishName) || obj.displayNames?.en || displaySourceName || "");
     }
     return String(obj.apiName || obj.name || obj.nameTr || obj.nameEn || obj.nameNl || "");
   }
@@ -3575,6 +3584,8 @@ details.nav-item > summary:hover{background:#163b30}
         ...(explicitId ? { stateId: explicitId } : {}),
         sourceIds: explicitId ? { imsakiyem: explicitId } : {},
         apiName: displayTr, nameTr: displayTr, nameEn: displayEn, nameNl: displayEn,
+        sourceNameLang: displayEn ? (displayTr ? "tr/en" : "en") : "tr",
+        hasExplicitEnglishName: !!displayEn,
         nameAliases: [...new Set([displayTr, displayEn, regionLabel].filter(Boolean))],
         adminRegion: regionLabel,
         isAllRegions: apiAllRegions,
