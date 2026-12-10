@@ -598,6 +598,10 @@ details.nav-item > summary:hover{background:#163b30}
   #hadithLangBadge,
   #quranLangBadge { display: none !important; }
  .quote-api-select{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;color:var(--muted);font-size:.88rem}.quote-api-select select{max-width:230px;min-width:170px}
+  .risale-book-title{font-size:12px;color:var(--gold);font-weight:800;letter-spacing:.02em;margin:0 0 5px}
+  .risale-section-title{font-size:15px;line-height:1.55;color:var(--white);margin:0 0 10px;font-weight:750}
+  .risale-text{direction:auto;text-align:start;line-height:1.9}
+  .risale-topic{margin-top:12px;padding-top:9px;border-top:1px dashed var(--line);font-size:11.5px;line-height:1.6;color:var(--muted)}
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -908,6 +912,41 @@ details.nav-item > summary:hover{background:#163b30}
       <div class="api-url-box"><span class="api-url-text" id="quranApiUrl">-</span></div>
     </div>
   </section>
+  <section class="card" id="risaleCard" aria-labelledby="risaleCardTitle">
+    <div class="card-head">
+      <h2 id="risaleCardTitle">Risale-i Nur</h2>
+      <div class="head-tools"><span class="badge" id="risaleTimerBadge">15:00</span><button type="button" class="small-btn" id="risaleRefreshBtn">Yeni</button></div>
+    </div>
+    <div class="quote-box" aria-live="polite">
+      <div class="risale-book-title" id="risaleBookTitle">Risale-i Nur Külliyatı</div>
+      <h3 class="risale-section-title" id="risaleSectionTitle">Rastgele bölüm</h3>
+      <div class="quote-original-label" id="risaleOriginalLabel">Orijinal metin (Türkçe)</div>
+      <p class="quote-text risale-text" id="risaleText" lang="tr" dir="auto">Rastgele Risale-i Nur bölümü yükleniyor…</p>
+      <div class="risale-topic" id="risaleTopic" hidden></div>
+      <div class="quote-translation-widget">
+        <div class="quote-translation-controls">
+          <label for="risaleTranslateLanguage" id="risaleTranslateLabel">Çeviri dili:</label>
+          <select id="risaleTranslateLanguage" aria-label="Risale-i Nur çeviri dili">
+            <option value="tr">Türkçe</option><option value="en">English</option><option value="nl">Nederlands</option>
+          </select>
+          <button type="button" class="small-btn" id="risaleTranslateBtn">Çevir</button>
+        </div>
+        <p class="quote-translation" id="risaleTranslation" lang="tr" hidden></p>
+        <div class="quote-translation-status" id="risaleTranslateStatus" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="api-info" aria-live="polite">
+      <div class="api-row"><span class="api-key" id="lblRisaleProvider">Veri kaynağı:</span><span class="api-val" id="risaleApiProvider">Hugging Face Dataset Server</span></div>
+      <div class="api-row"><span class="api-key" id="lblRisaleConfig">Config / Split:</span><span class="api-val" id="risaleApiConfig">corpus_sections / train</span></div>
+      <div class="api-row"><span class="api-key" id="lblRisaleStatus">Durum:</span><span class="api-val warn" id="risaleApiStatus">Hazırlanıyor</span></div>
+      <div class="api-row"><span class="api-key" id="lblRisaleRef">Eser / Bölüm:</span><span class="api-val" id="risaleApiRef">-</span></div>
+      <div class="api-row"><span class="api-key" id="lblRisaleLang">Kaynak dili:</span><span class="api-val" id="risaleApiLang">Türkçe (tr)</span></div>
+      <div class="api-row"><span class="api-key" id="lblRisaleUpdated">Son güncelleme:</span><span class="api-val" id="risaleApiUpdated">-</span></div>
+      <div class="api-row"><span class="api-key">Kaynak:</span><span class="api-val"><a id="risaleDatasetLink" href="https://huggingface.co/datasets/risaleinur/risale-nur-multilingual" target="_blank" rel="noopener noreferrer">Hugging Face veri seti</a></span></div>
+      <div class="api-url-box"><span class="api-url-text" id="risaleApiUrl">-</span><button type="button" class="small-btn" id="copyRisaleUrl">Kopyala</button></div>
+    </div>
+  </section>
+
   <section class="card" id="zikrCard" aria-labelledby="zikrTitle">
     <div class="card-head">
       <h2 id="zikrTitle">Zikirmatik</h2>
@@ -1203,6 +1242,18 @@ details.nav-item > summary:hover{background:#163b30}
   const HADITH_BOOKS = ["bukhari", "muslim", "abudawud", "tirmidhi", "nasai", "ibnmajah"];
   const UMMAH_HADITH_COLLECTIONS = ["bukhari", "muslim", "abudawud", "tirmidhi", "ibnmajah", "nasai", "malik", "nawawi", "qudsi", "dehlawi"];
   const QUOTE_ROTATE_MS = 900000; // 15 minutes
+
+  const RISALE_DATASET_ID = "risaleinur/risale-nur-multilingual";
+  const RISALE_CONFIG = "corpus_sections";
+  const RISALE_API_BASE = "https://datasets-server.huggingface.co";
+  const RISALE_DATASET_URL = "https://huggingface.co/datasets/risaleinur/risale-nur-multilingual";
+  let RISALE_METADATA_CACHE = null;
+  const RISALE_UI = {
+    tr: { title:"Risale-i Nur", loading:"Rastgele Risale-i Nur bölümü yükleniyor…", failed:"Risale-i Nur bölümüne ulaşılamadı. “Yeni” ile tekrar deneyin.", bookFallback:"Risale-i Nur Külliyatı", sectionFallback:"Rastgele bölüm", original:"Orijinal metin", newButton:"Yeni", providerLabel:"Veri kaynağı:", statusLabel:"Durum:", configLabel:"Config / Split:", refLabel:"Eser / Bölüm:", langLabel:"Kaynak dili:", updatedLabel:"Son güncelleme:", sourceLink:"Hugging Face veri seti", topicLabel:"Konu:", alreadyTranslated:"Kaynak metin zaten Türkçe.", copy:"Kopyala", translate:"Çeviri dili:" },
+    en: { title:"Risale-i Nur", loading:"Loading a random Risale-i Nur section…", failed:"Could not load a Risale-i Nur section. Press “New” to try again.", bookFallback:"Risale-i Nur Collection", sectionFallback:"Random section", original:"Original text", newButton:"New", providerLabel:"Data source:", statusLabel:"Status:", configLabel:"Config / Split:", refLabel:"Book / Section:", langLabel:"Source language:", updatedLabel:"Last updated:", sourceLink:"Hugging Face dataset", topicLabel:"Topic:", alreadyTranslated:"The source text is already Turkish.", copy:"Copy", translate:"Translation language:" },
+    nl: { title:"Risale-i Nur", loading:"Willekeurige Risale-i Nur-sectie laden…", failed:"Er kon geen Risale-i Nur-sectie worden geladen. Druk op “Nieuw” om opnieuw te proberen.", bookFallback:"Risale-i Nur-verzameling", sectionFallback:"Willekeurige sectie", original:"Originele tekst", newButton:"Nieuw", providerLabel:"Gegevensbron:", statusLabel:"Status:", configLabel:"Config / Split:", refLabel:"Boek / Sectie:", langLabel:"Brontaal:", updatedLabel:"Laatst bijgewerkt:", sourceLink:"Hugging Face-dataset", topicLabel:"Onderwerp:", alreadyTranslated:"De brontekst is al Turks.", copy:"Kopiëren", translate:"Vertaaltaal:" }
+  };
+  function risaleUi(key) { return RISALE_UI[state.lang]?.[key] ?? RISALE_UI.tr[key] ?? key; }
   const FETCH_TIMEOUT_MS = 9500;
 
   const $ = id => document.getElementById(id);
@@ -1957,6 +2008,7 @@ details.nav-item > summary:hover{background:#163b30}
     actualApiMode: "",
     selectedHadithApi: "",
     selectedQuranApi: "",
+    selectedRisaleApi: "huggingface/corpus_sections",
     preferredHadithProvider: "auto",
     preferredQuranProvider: "auto",
     shafaqMode: "general",
@@ -1982,6 +2034,11 @@ details.nav-item > summary:hover{background:#163b30}
     lastStatusMeta: {},
     nextHadithAt: Date.now() + QUOTE_ROTATE_MS,
     nextQuranAt: Date.now() + QUOTE_ROTATE_MS,
+    nextRisaleAt: Date.now() + QUOTE_ROTATE_MS,
+    lastRisaleAlignKey: "",
+    risaleOriginalText: "",
+    risaleOriginalLang: "tr",
+    risaleCurrentItem: null,
     lastRenderedEmptySig: "",
     qasraSearchResults: [],
     qasraPendingLocation: null,
@@ -2015,7 +2072,9 @@ details.nav-item > summary:hover{background:#163b30}
     hadith: null,
     quran: null,
     hadithTranslation: null,
-    quranTranslation: null
+    quranTranslation: null,
+    risale: null,
+    risaleTranslation: null
   };
 
   function renewSignal(domain) {
@@ -6556,8 +6615,178 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
     }
   }
 
+
   /* ==========================================================================
-     12. ADHAN AUDIO ENGINE (CUSTOM FILE + SYNTHESIZED CHIME FALLBACK)
+     12. RISALE-I NUR DATASET API — RANDOM TURKISH SECTION
+     Dataset hierarchy: dataset -> config -> split -> rows.
+     Only corpus_sections rows with lang=tr are displayed.
+     ========================================================================== */
+
+  async function getRisaleDatasetMetadata(signal) {
+    if (RISALE_METADATA_CACHE) return RISALE_METADATA_CACHE;
+    const splitUrl = RISALE_API_BASE + "/splits?" + new URLSearchParams({ dataset: RISALE_DATASET_ID }).toString();
+    const [splitResponse, sizeResponse] = await Promise.all([
+      fetchApiPayloadWithTimeout(splitUrl, { signal, timeoutMs: 12000 }),
+      fetchApiPayloadWithTimeout(
+        RISALE_API_BASE + "/size?" + new URLSearchParams({ dataset: RISALE_DATASET_ID }).toString(),
+        { signal, timeoutMs: 12000 }
+      )
+    ]);
+    const availableSplits = Array.isArray(splitResponse.data?.splits)
+      ? splitResponse.data.splits.filter(item => item?.config === RISALE_CONFIG)
+      : [];
+    if (!availableSplits.length) throw new Error("No corpus_sections split is available.");
+    const selected = availableSplits.find(item => item.split === "train") || availableSplits[0];
+    const sizes = Array.isArray(sizeResponse.data?.size?.splits) ? sizeResponse.data.size.splits : [];
+    const sizeEntry = sizes.find(item => item?.config === RISALE_CONFIG && item?.split === selected.split);
+    let totalRows = Number(sizeEntry?.num_rows);
+    if (!Number.isFinite(totalRows) || totalRows < 1) {
+      const probeParams = new URLSearchParams({
+        dataset: RISALE_DATASET_ID, config: RISALE_CONFIG, split: selected.split,
+        offset: "0", length: "1"
+      });
+      const probe = await fetchApiPayloadWithTimeout(
+        RISALE_API_BASE + "/rows?" + probeParams.toString(),
+        { signal, timeoutMs: 12000 }
+      );
+      totalRows = Number(probe.data?.num_rows_total);
+    }
+    if (!Number.isFinite(totalRows) || totalRows < 1) throw new Error("Could not read corpus_sections split size.");
+    RISALE_METADATA_CACHE = { split: selected.split, totalRows, splitUrl, config: RISALE_CONFIG };
+    return RISALE_METADATA_CACHE;
+  }
+
+  function chooseRisaleTurkishRow(rows) {
+    const candidates = rows.filter(row =>
+      row && String(row.lang || "").toLowerCase() === "tr" &&
+      typeof row.text === "string" && row.text.trim() && !row.duplicate_of
+    );
+    if (!candidates.length) return null;
+    const fresh = candidates.filter(row =>
+      String(row.align_key || row.section_id || "") !== state.lastRisaleAlignKey
+    );
+    const pool = fresh.length ? fresh : candidates;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  async function fetchRandomRisaleTurkishRow(metadata, signal) {
+    let totalMs = 0;
+    for (let attempt = 0; attempt < 14; attempt++) {
+      if (signal.aborted) throw new Error("Aborted");
+      const offset = Math.floor(Math.random() * metadata.totalRows);
+      const params = new URLSearchParams({
+        dataset: RISALE_DATASET_ID, config: RISALE_CONFIG, split: metadata.split,
+        offset: String(offset), length: "100"
+      });
+      const url = RISALE_API_BASE + "/rows?" + params.toString();
+      try {
+        const response = await fetchApiPayloadWithTimeout(url, { signal, timeoutMs: 12000 });
+        totalMs += Number(response.ms) || 0;
+        const wrapped = Array.isArray(response.data?.rows) ? response.data.rows : [];
+        const row = chooseRisaleTurkishRow(wrapped.map(item => item?.row).filter(Boolean));
+        if (row) return { row, url, ms: totalMs, split: metadata.split };
+      } catch (error) {
+        if (signal.aborted) throw error;
+      }
+    }
+    throw new Error("No Turkish lang=tr corpus_sections row was found in the sampled pages.");
+  }
+
+  function risaleBookTitle(row) {
+    if (typeof row?.book_title === "string" && row.book_title.trim()) return row.book_title.trim();
+    if (Array.isArray(row?.book_titles)) {
+      const titles = row.book_titles.filter(value => typeof value === "string" && value.trim());
+      if (titles.length) return titles.join(" · ");
+    }
+    // "book" and "book_slug" are machine IDs; never display them as titles.
+    return risaleUi("bookFallback");
+  }
+
+  function risaleTopicText(row) {
+    const path = row?.konu_yolu;
+    if (Array.isArray(path)) return path.filter(Boolean).join(" › ");
+    if (typeof path === "string" && path.trim()) return path.trim();
+    return [row?.ana_konu, row?.alt_konu]
+      .filter(value => typeof value === "string" && value.trim()).join(" › ");
+  }
+
+  async function loadRandomRisaleSection() {
+    const signal = renewSignal("risale");
+    renewSignal("risaleTranslation");
+    state.risaleOriginalText = "";
+    state.risaleOriginalLang = "tr";
+    state.risaleCurrentItem = null;
+    state.nextRisaleAt = Date.now() + QUOTE_ROTATE_MS;
+    $("risaleText").textContent = risaleUi("loading");
+    $("risaleBookTitle").textContent = risaleUi("bookFallback");
+    $("risaleSectionTitle").textContent = risaleUi("sectionFallback");
+    $("risaleOriginalLabel").textContent = risaleUi("original") + " (Türkçe)";
+    $("risaleTopic").textContent = "";
+    $("risaleTopic").hidden = true;
+    applyApiOriginalTextLanguage($("risaleText"), "tr");
+    resetReligiousTranslationUI("risale");
+    $("risaleApiProvider").textContent = "Hugging Face Dataset Server";
+    $("risaleApiConfig").textContent = RISALE_CONFIG;
+    $("risaleApiStatus").textContent = state.lang === "tr" ? "Hazırlanıyor" : "Loading";
+    $("risaleApiStatus").className = "api-val warn";
+    const started = performance.now();
+
+    try {
+      const metadata = await getRisaleDatasetMetadata(signal);
+      if (signal.aborted) return;
+      // The selected app language never changes the dataset row language.
+      const result = await fetchRandomRisaleTurkishRow(metadata, signal);
+      if (signal.aborted) return;
+      const row = result.row;
+      const text = String(row.text || "");
+      if (String(row.lang || "").toLowerCase() !== "tr" || !text.trim()) {
+        throw new Error("Selected dataset record is not a Turkish source row.");
+      }
+      state.risaleOriginalText = text;
+      state.risaleOriginalLang = "tr";
+      state.risaleCurrentItem = row;
+      state.lastRisaleAlignKey = String(row.align_key || row.section_id || "");
+      $("risaleBookTitle").textContent = risaleBookTitle(row);
+      $("risaleSectionTitle").textContent =
+        typeof row.section_title === "string" && row.section_title.trim()
+          ? row.section_title.trim() : risaleUi("sectionFallback");
+      $("risaleText").textContent = text;
+      $("risaleText").setAttribute("lang", "tr");
+      $("risaleText").setAttribute("dir", "auto");
+      $("risaleOriginalLabel").textContent = risaleUi("original") + " (Türkçe)";
+      $("risaleTranslateLanguage").value = state.lang;
+      const topic = risaleTopicText(row);
+      $("risaleTopic").textContent = topic ? risaleUi("topicLabel") + " " + topic : "";
+      $("risaleTopic").hidden = !topic;
+      $("risaleApiProvider").textContent = "Hugging Face Dataset Server";
+      $("risaleApiConfig").textContent = RISALE_CONFIG + " / " + result.split;
+      $("risaleApiStatus").textContent = "200 OK · " + Math.round(performance.now() - started) + " ms";
+      $("risaleApiStatus").className = "api-val ok";
+      $("risaleApiRef").textContent = [risaleBookTitle(row), row.section_title].filter(Boolean).join(" · ") || "-";
+      $("risaleApiLang").textContent = "Türkçe (tr)";
+      $("risaleApiUpdated").textContent = formatClock();
+      $("risaleApiUrl").textContent = result.url;
+      await translateReligiousQuote("risale", state.lang);
+    } catch (error) {
+      if (signal.aborted) return;
+      $("risaleText").textContent = risaleUi("failed");
+      $("risaleText").setAttribute("lang", state.lang);
+      $("risaleText").setAttribute("dir", "auto");
+      resetReligiousTranslationUI("risale");
+      $("risaleApiProvider").textContent = "Hugging Face Dataset Server";
+      $("risaleApiConfig").textContent = RISALE_CONFIG;
+      $("risaleApiStatus").textContent = "No record · " + Math.round(performance.now() - started) + " ms";
+      $("risaleApiStatus").className = "api-val warn";
+      $("risaleApiRef").textContent = "—";
+      $("risaleApiLang").textContent = "Türkçe (tr)";
+      $("risaleApiUpdated").textContent = formatClock();
+      $("risaleApiUrl").textContent = RISALE_DATASET_URL;
+      console.warn("Risale-i Nur dataset API error:", error);
+    }
+  }
+
+  /* ==========================================================================
+     13. ADHAN AUDIO ENGINE (CUSTOM FILE + SYNTHESIZED CHIME FALLBACK)
      ========================================================================== */
   let audioCtx = null;
 
@@ -6824,21 +7053,21 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
   }
 
   function updateReligiousTranslationUI() {
-    for (const kind of ["hadith", "quran"]) {
-      const prefix = kind === "hadith" ? "hadith" : "quran";
+    for (const kind of ["hadith", "quran", "risale"]) {
+      const prefix = kind;
       const label = $(prefix + "TranslateLabel");
       const originalLabel = $(prefix + "OriginalLabel");
       const select = $(prefix + "TranslateLanguage");
       const button = $(prefix + "TranslateBtn");
-      if (label) label.textContent = t("googleTranslateLabel");
-      if (originalLabel) originalLabel.textContent = t("quoteOriginalArabic");
+      if (label) label.textContent = kind === "risale" ? risaleUi("translate") : t("googleTranslateLabel");
+      if (originalLabel) originalLabel.textContent = kind === "risale" ? risaleUi("original") + " (Türkçe)" : t("quoteOriginalArabic");
       if (select) select.value = state.lang;
       if (button && !button.disabled) button.textContent = t("translateButton");
     }
   }
 
   function resetReligiousTranslationUI(kind) {
-    const prefix = kind === "hadith" ? "hadith" : "quran";
+    const prefix = kind;
     const output = $(prefix + "Translation");
     const status = $(prefix + "TranslateStatus");
     const button = $(prefix + "TranslateBtn");
@@ -6852,7 +7081,9 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
       ? { prefix: "hadith", sourceKey: "hadithOriginalText", sourceLangKey: "hadithOriginalLang", signalKey: "hadithTranslation" }
       : kind === "quran"
         ? { prefix: "quran", sourceKey: "quranOriginalText", sourceLangKey: "quranOriginalLang", signalKey: "quranTranslation" }
-        : null;
+        : kind === "risale"
+          ? { prefix: "risale", sourceKey: "risaleOriginalText", sourceLangKey: "risaleOriginalLang", signalKey: "risaleTranslation" }
+          : null;
     if (!config) return;
     const target = ["tr", "en", "nl"].includes(String(targetLang || "").toLowerCase())
       ? String(targetLang).toLowerCase() : state.lang;
@@ -6873,10 +7104,18 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
     if (status) status.textContent = t("translationInProgress");
     try {
       const declaredSource = String(state[config.sourceLangKey] || "auto").toLowerCase();
-      const sourceLang = resolveApiOriginalLanguage({
+      // Risale source records must always be Turkish; do not infer source
+      // language from occasional Arabic quotations inside a Turkish passage.
+      const sourceLang = kind === "risale" ? "tr" : resolveApiOriginalLanguage({
         text: original,
         sourceLanguage: declaredSource
       }, "en");
+
+      if (kind === "risale" && target === "tr") {
+        if (output) { output.textContent = ""; output.hidden = true; }
+        if (status) status.textContent = risaleUi("alreadyTranslated");
+        return;
+      }
 
       // Google Translate is primary; MyMemory is used only if Google is unavailable.
       const translated = await translateReligiousText(original, sourceLang, target, signal);
@@ -6951,6 +7190,17 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
     $("lblQuranStatus").textContent = t("lblQuranStatus");
     $("lblQuranRef").textContent = t("lblQuranRef");
     $("lblQuranUpdated").textContent = t("lblQuranUpdated");
+    $("risaleCardTitle").textContent = risaleUi("title");
+    $("risaleRefreshBtn").textContent = risaleUi("newButton");
+    $("lblRisaleProvider").textContent = risaleUi("providerLabel");
+    $("lblRisaleConfig").textContent = risaleUi("configLabel");
+    $("lblRisaleStatus").textContent = risaleUi("statusLabel");
+    $("lblRisaleRef").textContent = risaleUi("refLabel");
+    $("lblRisaleLang").textContent = risaleUi("langLabel");
+    $("lblRisaleUpdated").textContent = risaleUi("updatedLabel");
+    $("risaleDatasetLink").textContent = risaleUi("sourceLink");
+    $("copyRisaleUrl").textContent = risaleUi("copy");
+    $("risaleTranslateLanguage").value = state.lang;
     $("liveStreamsTitle").textContent = t("liveStreamsTitle");
     $("liveMakkahTitle").textContent = t("liveMakkahTitle");
     $("liveMadinahTitle").textContent = t("liveMadinahTitle");
@@ -7030,6 +7280,11 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
       $("quranTimerBadge").textContent = formatRemainingSec(remainingQuran);
       if (nowMs >= state.nextQuranAt) loadRandomQuran();
     } else $("quranTimerBadge").textContent = "05:00";
+    if (state.selectedRisaleApi) {
+      const remainingRisale = Math.ceil((state.nextRisaleAt - nowMs) / 1000);
+      $("risaleTimerBadge").textContent = formatRemainingSec(remainingRisale);
+      if (nowMs >= state.nextRisaleAt) loadRandomRisaleSection();
+    } else $("risaleTimerBadge").textContent = "05:00";
   }
 
   function tick() {
@@ -7086,6 +7341,8 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
         else loadRandomHadith();
         if (state.quranOriginalText) translateReligiousQuote("quran", nextLang);
         else loadRandomQuran();
+        if (state.risaleOriginalText) translateReligiousQuote("risale", nextLang);
+        else loadRandomRisaleSection();
         const locationRecords = [...new Set([...state.countries, ...state.states, ...state.districts])];
         localizeLocationRecords(locationRecords, nextLang).then(() => {
           if (state.lang !== nextLang) return;
@@ -7288,8 +7545,16 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
     $("quranTranslateLanguage").addEventListener("change", event =>
       translateReligiousQuote("quran", event.target.value)
     );
+    $("risaleRefreshBtn").addEventListener("click", () => loadRandomRisaleSection());
+    $("risaleTranslateBtn").addEventListener("click", () =>
+      translateReligiousQuote("risale", $("risaleTranslateLanguage").value)
+    );
+    $("risaleTranslateLanguage").addEventListener("change", event =>
+      translateReligiousQuote("risale", event.target.value)
+    );
     bindCopyButton("copyApiUrl", "infoApiUrl");
     bindCopyButton("copyHadithUrl", "hadithApiUrl");
+    bindCopyButton("copyRisaleUrl", "risaleApiUrl");
 
     $("enableSound").addEventListener("click", async () => {
       const audio = $("adhan");
@@ -7438,6 +7703,7 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
     updateReligiousTranslationUI();
     loadRandomHadith();
     loadRandomQuran();
+    loadRandomRisaleSection();
     tick();
     setInterval(tick, 250);
   }
