@@ -1747,7 +1747,7 @@ details.nav-item > summary:hover{background:#163b30}
   }
 
   // Display Turkish province names without the API's administrative suffix.
-  // Keep apiName/nameTr intact so V2 region queries still use the original label.
+  // Keep the API name intact; use the V1 state ID for all child lookups.
   function getLocationDisplaySourceName(location, sourceName) {
     const label = String(sourceName || "");
     if (location?.locationKind !== "state" || !isTurkeyCountry(state.selectedCountry)) {
@@ -1830,124 +1830,42 @@ details.nav-item > summary:hover{background:#163b30}
     ].map(canonicalLocationNameKey).some(key => previousKeys.has(key)));
     return matches.length === 1 ? matches[0] : null;
   }
-  function getImsakiyemExplicitEnglishLabel(value, depth = 0) {
-    if (value === undefined || value === null || depth > 4) return "";
-    if (typeof value === "string" || typeof value === "number") return String(value).trim();
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        const label = getImsakiyemExplicitEnglishLabel(item, depth + 1);
-        if (label) return label;
-      }
-      return "";
-    }
-    if (typeof value !== "object") return "";
-    const keys = ["name_en", "nameEn", "en", "english", "english_name", "englishName",
-      "label_en", "labelEn", "title_en", "titleEn", "display_name_en", "displayNameEn"];
-    for (const key of keys) {
-      const candidate = value[key];
-      if (typeof candidate === "string" || typeof candidate === "number") {
-        const label = String(candidate).trim();
-        if (label) return label;
-      }
-    }
-    for (const key of ["translations", "names", "localized_names", "local_names", "name_translations", "name", "label", "value", "title", "en", "english", "en_us", "en-us", "en_gb", "en-gb", "admin_region", "adminRegion", "region", "state", "province", "display_name", "displayName"]) {
-      const nested = value[key];
-      if (!nested || typeof nested !== "object") continue;
-      const label = getImsakiyemExplicitEnglishLabel(nested, depth + 1);
-      if (label) return label;
-    }
-    return "";
-  }
-  function getImsakiyemEnglishObjectLabel(value) {
-    return value && typeof value === "object"
-      ? getImsakiyemExplicitEnglishLabel(value)
-      : "";
-  }
-  function getImsakiyemTurkishLabel(value, depth = 0) {
-    if (value === undefined || value === null || depth > 4) return "";
-    if (typeof value === "string" || typeof value === "number") return String(value).trim();
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        const label = getImsakiyemTurkishLabel(item, depth + 1);
-        if (label) return label;
-      }
-      return "";
-    }
-    if (typeof value !== "object") return "";
-    for (const key of ["name_tr","nameTr","tr","turkish","name","label","value"]) {
-      const candidate = value[key];
-      if (typeof candidate === "string" || typeof candidate === "number") {
-        const label = String(candidate).trim();
-        if (label) return label;
-      }
-    }
-    for (const key of ["name","label","value","title","translations","names","localized_names","local_names","name_translations","admin_region","adminRegion","region","state","province","display_name","displayName"]) {
-      const candidate = value[key];
-      if (candidate && typeof candidate === "object") {
-        const label = getImsakiyemTurkishLabel(candidate, depth + 1);
-        if (label) return label;
-      }
-    }
-    return "";
-  }
   function normalizeImsakiyemLocation(item, countryId, kind = "district") {
-    const id = String(item?._id ?? item?.id ?? item?.[kind + "Id"] ?? item?.[kind + "_id"] ??
-      (kind === "country" ? item?.countryId ?? item?.country_id : "") ?? "").trim();
-    const kindKeys = {
-      country: ["name_tr", "nameTr", "name", "country_name", "countryName", "country", "UlkeAdi", "label", "title", "value"],
-      state: ["name_tr", "nameTr", "state_name_tr", "stateNameTr", "admin_region_tr", "adminRegionTr", "name", "admin_region", "adminRegion", "region", "state_name", "stateName", "province_name", "provinceName", "label", "title", "value"],
-      district: ["name_tr", "nameTr", "district_name_tr", "districtNameTr", "city_name_tr", "cityNameTr", "display_name_tr", "displayNameTr", "name", "display_name", "displayName", "district_name", "districtName", "district", "city_name", "cityName", "city", "IlceAdi", "label", "title", "value"]
-    };
-    const englishKeys = [kind + "_name_en", kind + "NameEn", kind + "_en", kind + "En",
-      "name_en", "nameEn", "display_name_en", "displayNameEn", "english_name", "englishName",
-      "label_en", "labelEn", "title_en", "titleEn", "NameEn", "EnglishName"];
-    const readTurkishField = value => {
-      if (value === undefined || value === null) return "";
-      if (typeof value === "string" || typeof value === "number") return String(value).trim();
-      if (typeof value !== "object") return "";
-      for (const key of ["name_tr", "nameTr", "tr", "turkish", "name", "label", "value"]) {
-        const candidate = value[key];
-        if ((typeof candidate === "string" || typeof candidate === "number") && String(candidate).trim()) {
-          return String(candidate).trim();
-        }
-      }
-      return "";
-    };
-    const rawTr = kindKeys[kind].map(key => readTurkishField(item?.[key])).find(Boolean) || "";
-    const sourceEn = englishKeys.map(key => getImsakiyemExplicitEnglishLabel(item?.[key])).find(Boolean) ||
-      getImsakiyemEnglishObjectLabel(item?.name) ||
-      getImsakiyemEnglishObjectLabel(item?.display_name) ||
-      getImsakiyemEnglishObjectLabel(item?.district) ||
-      getImsakiyemEnglishObjectLabel(item?.city) ||
-      getImsakiyemExplicitEnglishLabel(item?.translations) ||
-      getImsakiyemExplicitEnglishLabel(item?.names) || "";
-    const displayTr = rawTr || (kind === "country" ? sourceEn : "");
-    // Keep an English fallback only when it was explicitly supplied by the API.
-    const displayEn = sourceEn;
-    if (!id || (!displayTr && !displayEn) || isNonAdministrativeLocationName(displayTr, displayEn)) return null;
-    const geo = item?.coordinates || item?.coordinate || item?.location || item?.geo || {};
-    const latRaw = item?.latitude ?? item?.lat ?? item?.Latitude ?? item?.Lat ?? geo?.latitude ?? geo?.lat ?? geo?.Latitude ?? geo?.y;
-    const lngRaw = item?.longitude ?? item?.lng ?? item?.lon ?? item?.Longitude ?? item?.Lon ?? geo?.longitude ?? geo?.lng ?? geo?.lon ?? geo?.Longitude ?? geo?.x;
-    const latitude = latRaw !== undefined && latRaw !== null && String(latRaw).trim() !== "" ? Number(latRaw) : NaN;
-    const longitude = lngRaw !== undefined && lngRaw !== null && String(lngRaw).trim() !== "" ? Number(lngRaw) : NaN;
-    const hasCoords = Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180;
-    const isoRaw = String(item?.iso2 || item?.iso_code || item?.country_code || item?.countryCode || item?.code || "").toUpperCase();
-    const countryIso = /^[A-Z]{2}$/.test(isoRaw) ? isoRaw :
-      (kind === "country" ? (countryIso2FromName(displayEn) || countryIso2FromName(displayTr) || "") : "");
-    const countryRelationId = getImsakiyemApiRelationId(item?.countryId ?? item?.country_id);
-    const stateRelationId = getImsakiyemApiRelationId(item?.stateId ?? item?.state_id ?? item?.provinceId ?? item?.province_id);
-    const adminRegion = readTurkishField(item?.admin_region_tr ?? item?.adminRegionTr ?? item?.admin_region ?? item?.adminRegion ?? item?.region ?? item?.state_name ?? item?.stateName ?? item?.province_name ?? item?.provinceName);
+    // Official V1 Country / State / District schema:
+    // _id, name, name_en, country_id and state_id.
+    const readLabel = value =>
+      (typeof value === "string" || typeof value === "number")
+        ? String(value).trim()
+        : "";
+    const id = readLabel(item?._id ?? item?.id);
+    const rawTr = readLabel(item?.name);
+    const sourceEn = readLabel(item?.name_en);
+    const displayTr = fixTurkishText(rawTr || sourceEn);
+    const displayEn = fixTurkishText(sourceEn);
+    if (!id || (!displayTr && !displayEn) ||
+        isNonAdministrativeLocationName(displayTr, displayEn)) return null;
+
+    const countryRelationId = readLabel(item?.country_id);
+    const stateRelationId = readLabel(item?.state_id);
+    const countryIso = kind === "country"
+      ? (countryIso2FromName(displayEn) || countryIso2FromName(displayTr) || "")
+      : "";
     return {
-      id, countryId: String(countryId || countryRelationId || ""),
+      id,
+      countryId: String(countryId || countryRelationId || ""),
       ...(stateRelationId ? { stateId: stateRelationId } : {}),
-      apiName: displayTr, nameTr: displayTr, nameEn: displayEn, nameNl: displayEn,
-      nameAliases: [...new Set([displayTr, displayEn, ...collectApiLocationNameAliases(item)].filter(Boolean))],
+      apiName: displayTr,
+      nameTr: displayTr,
+      nameEn: displayEn,
+      nameNl: displayEn,
+      nameAliases: [...new Set([displayTr, displayEn].filter(Boolean))],
       sourceNameLang: sourceEn ? (rawTr ? "tr/en" : "en") : "tr",
       hasExplicitEnglishName: !!sourceEn,
-      adminRegion, tz: item?.timezone || item?.time_zone || item?.tz || item?.timezone_id || item?.timezoneId || "",
-      iso2: countryIso, ...(hasCoords ? { lat: latitude, lng: longitude } : {}),
-      ...(item?.updatedAt || item?.updated_at ? { apiUpdatedAt: item.updatedAt || item.updated_at } : {}),
-      sourceIds: { imsakiyem: id }, locationKind: kind, catalogSource: "imsakiyem", displayNames: {}
+      iso2: countryIso,
+      sourceIds: { imsakiyem: id },
+      locationKind: kind,
+      catalogSource: "imsakiyem",
+      displayNames: {}
     };
   }
   const GOOGLE_LOCATION_TRANSLATION_CACHE = new Map();
@@ -3414,45 +3332,10 @@ details.nav-item > summary:hover{background:#163b30}
     return [];
   }
 
-  function getImsakiyemApiLabel(value, depth = 0) {
-    if (value === undefined || value === null || depth > 4) return "";
-    if (typeof value === "string" || typeof value === "number") return String(value).trim();
-    if (typeof value !== "object" || Array.isArray(value)) return "";
-    const keys = ["admin_region","adminRegion","region","name_tr","nameTr",
-      "name_en","nameEn","name","label","value","tr","en","title"];
-    for (const key of keys) {
-      if (value[key] === undefined || value[key] === null) continue;
-      const label = getImsakiyemApiLabel(value[key], depth + 1);
-      if (label) return label;
-    }
-    return "";
-  }
-
-  function getImsakiyemApiRelationId(value) {
-    if (value && typeof value === "object") {
-      value = value._id ?? value.id ?? value.$oid ??
-        value.country_id ?? value.countryId ?? value.state_id ?? value.stateId ??
-        value.province_id ?? value.provinceId ?? value.district_id ?? value.districtId ?? "";
-    }
-    return String(value ?? "").trim();
-  }
-
   function getImsakiyemParentId(item, kind) {
-    const direct = kind === "country"
-      ? item?.country_id ?? item?.countryId
-      : item?.state_id ?? item?.stateId ?? item?.province_id ?? item?.provinceId;
-    if (direct !== undefined && direct !== null && String(direct).trim() !== "") {
-      return getImsakiyemApiRelationId(direct);
-    }
-    const nested = kind === "state"
-      ? (item?.state ?? item?.province ?? item?.province_id ?? item?.provinceId)
-      : item?.[kind];
-    if (nested && typeof nested === "object") return getImsakiyemApiRelationId(nested);
-    if (typeof nested === "number" ||
-        (typeof nested === "string" && (/^\d+$/.test(nested.trim()) || /^[a-f0-9]{24}$/i.test(nested.trim())))) {
-      return String(nested).trim();
-    }
-    return "";
+    // V1 district records expose direct country_id and state_id relations.
+    const value = kind === "country" ? item?.country_id : item?.state_id;
+    return value === undefined || value === null ? "" : String(value).trim();
   }
 
   function getDiyanetApiRows(payload) {
@@ -3717,7 +3600,7 @@ details.nav-item > summary:hover{background:#163b30}
         item.stateId === wanted ||
         Object.values(item.sourceIds || {}).some(id => String(id) === wanted) ||
         (wantedKey && [
-          item.adminRegion, item.nameTr, item.nameEn, item.apiName
+          item.nameTr, item.nameEn, item.apiName
         ].some(name => canonicalLocationNameKey(name) === wantedKey))
       ) || null;
     }
