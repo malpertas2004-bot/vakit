@@ -1734,7 +1734,7 @@ details.nav-item > summary:hover{background:#163b30}
   // Swagger 1.1.0 current routes: V2 locations and V2 prayer times.
   const IMSAKIYEM_API_V2_ROOT = "https://ezanvakti.imsakiyem.com/api/v2";
   const DIYANET_EZANVAKTI_API_ROOT = "https://ezanvakti.emushaf.net";
-  const DIYANET_EZANVAKTI_TIMES_CACHE = new Map();
+  // Diyanet aylık vakitleri localStorage'da ay bazında kalıcı tutulur.
   const IMSAKIYEM_COUNTRY_DISTRICT_CACHE = new Map();
   const LOCATION_TRANSLATION_CACHE = new Map();
 
@@ -5035,13 +5035,13 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
       localStorage.setItem(IMSAKIYEM_MONTHLY_CACHE_PREFIX + cacheKey, JSON.stringify({
         savedAt: new Date().toISOString(), monthlyPayload
       }));
+      const prefix = IMSAKIYEM_MONTHLY_CACHE_PREFIX + String(cacheKey).split(".")[0] + ".";
       const keys = [];
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (key && key.startsWith(IMSAKIYEM_MONTHLY_CACHE_PREFIX)) keys.push(key);
+        if (key && key.startsWith(prefix) && key !== IMSAKIYEM_MONTHLY_CACHE_PREFIX + cacheKey) keys.push(key);
       }
-      keys.sort();
-      while (keys.length > 3) localStorage.removeItem(keys.shift());
+      keys.forEach(key => localStorage.removeItem(key));
     } catch (_) {}
   }
 
@@ -5114,15 +5114,25 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
     const districtId=String(districtObj?.sourceIds?.diyanet||districtObj?.id||"").trim();
     if(!districtId)throw new Error("Seçilen Diyanet ilçesinin ID değeri bulunamadı.");
     const monthKey=String(p.year)+"-"+String(p.month).padStart(2,"0"),cacheKey=districtId+"|"+monthKey;
-    const cached=DIYANET_EZANVAKTI_TIMES_CACHE.get(cacheKey);
-    let rows=cached&&cached.expiresAt>Date.now()?cached.rows:null;
-    let statusText="Önbellek · aylık veri";
+    const DIYANET_MONTHLY_CACHE_PREFIX="vakit.diyanet.monthly.v1.";
+    let saved=null;
+    try{saved=JSON.parse(localStorage.getItem(DIYANET_MONTHLY_CACHE_PREFIX+cacheKey)||"null");}catch(_){}
+    let rows=saved&&saved.monthKey===monthKey&&Array.isArray(saved.rows)?saved.rows:null;
+    let statusText="Yerel aylık kayıt";
     const url=DIYANET_EZANVAKTI_API_ROOT+"/vakitler/"+encodeURIComponent(districtId);
     if(!rows){
       const response=await fetchJsonWithTimeout(url,{signal,timeoutMs:18000});
       rows=getDiyanetApiRows(response.data);
       if(!rows.length)throw new Error("Diyanet API vakit listesi boş veya beklenmeyen biçimde.");
-      DIYANET_EZANVAKTI_TIMES_CACHE.set(cacheKey,{rows,expiresAt:Date.now()+6*60*60*1000});
+      try{
+        localStorage.setItem(DIYANET_MONTHLY_CACHE_PREFIX+cacheKey,JSON.stringify({monthKey,savedAt:new Date().toISOString(),rows}));
+        const oldKeys=[];
+        for(let i=0;i<localStorage.length;i++){
+          const key=localStorage.key(i);
+          if(key&&key.startsWith(DIYANET_MONTHLY_CACHE_PREFIX+districtId+"|")&&key!==DIYANET_MONTHLY_CACHE_PREFIX+cacheKey)oldKeys.push(key);
+        }
+        oldKeys.forEach(key=>localStorage.removeItem(key));
+      }catch(_){}
       statusText=String(response.status)+" OK · "+String(response.ms)+" ms";
     }
     const isoDate=dateKey(p),dateFields=["MiladiTarihKisaIso8601","MiladiTarihUzunIso8601","MiladiTarihKisa","MiladiTarihUzun"];
