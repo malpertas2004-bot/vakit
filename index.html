@@ -5021,41 +5021,45 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
     ).join(" ").trim();
   }
 
-  const IMSAKIYEM_MONTHLY_CACHE_PREFIX = "vakit.imsakiyem.monthly.v1.";
+  // Tek bir aktif şehir ve tek bir seçili API için ortak aylık kayıt.
+  const SELECTED_MONTHLY_CACHE_KEY = "vakit.selected.monthly.v1";
 
-  function readImsakiyemMonthlyCache(cacheKey) {
+  function readSelectedMonthlyCache(provider, districtId, monthKey) {
     try {
-      const saved = JSON.parse(localStorage.getItem(IMSAKIYEM_MONTHLY_CACHE_PREFIX + cacheKey) || "null");
-      return saved && saved.monthlyPayload ? saved : null;
+      const saved = JSON.parse(localStorage.getItem(SELECTED_MONTHLY_CACHE_KEY) || "null");
+      return saved && saved.provider === provider &&
+        String(saved.districtId) === String(districtId) &&
+        saved.monthKey === monthKey ? saved : null;
     } catch (_) { return null; }
   }
 
-  function saveImsakiyemMonthlyCache(cacheKey, monthlyPayload) {
+  function saveSelectedMonthlyCache(provider, districtId, monthKey, dataType, data) {
     try {
-      localStorage.setItem(IMSAKIYEM_MONTHLY_CACHE_PREFIX + cacheKey, JSON.stringify({
-        savedAt: new Date().toISOString(), monthlyPayload
+      localStorage.setItem(SELECTED_MONTHLY_CACHE_KEY, JSON.stringify({
+        provider, districtId: String(districtId), monthKey, dataType,
+        savedAt: new Date().toISOString(), data
       }));
-      const prefix = IMSAKIYEM_MONTHLY_CACHE_PREFIX + String(cacheKey).split(".")[0] + ".";
-      const keys = [];
+      // Önceki sürümlerin şehir/API bazlı ayrı kayıtlarını temizle.
+      const legacyPrefixes = ["vakit.imsakiyem.monthly.v1.", "vakit.diyanet.monthly.v1."];
+      const removeKeys = [];
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (key && key.startsWith(prefix) && key !== IMSAKIYEM_MONTHLY_CACHE_PREFIX + cacheKey) keys.push(key);
+        if (key && legacyPrefixes.some(prefix => key.startsWith(prefix))) removeKeys.push(key);
       }
-      keys.forEach(key => localStorage.removeItem(key));
+      removeKeys.forEach(key => localStorage.removeItem(key));
     } catch (_) {}
   }
 
   async function fetchFromImsakiyem(isoDate, districtObj, signal) {
     const districtId = await resolveImsakiyemDistrictId(districtObj, "imsakiyem");
     const monthKey = isoDate.slice(0, 7);
-    const cacheKey = districtId + "." + monthKey;
-    const cached = readImsakiyemMonthlyCache(cacheKey);
+    const cached = readSelectedMonthlyCache("imsakiyem", districtId, monthKey);
     let responseBody, status = 200, ms = 0, url;
 
     // Yeni ayın ilk kontrolünde aylık veri alınır; sonraki günlerde kayıtlı
     // aylık kopya kullanılır. Böylece ayın 1'i 00.00 kontrolü kalıcı olur.
-    if (cached) {
-      responseBody = cached.monthlyPayload;
+    if (cached && cached.dataType === "imsakiyem") {
+      responseBody = cached.data;
       url = IMSAKIYEM_API_V2_ROOT + "/times?district=" + encodeURIComponent(districtId) +
         "&date=" + encodeURIComponent(isoDate) + "&period=monthly";
     } else {
@@ -5069,7 +5073,7 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
         throw new Error(getImsakiyemApiErrorMessage(responseBody, "Aylık namaz vakitleri alınamadı."));
       }
       if (getImsakiyemPrayerRecord(responseBody, isoDate)) {
-        saveImsakiyemMonthlyCache(cacheKey, responseBody);
+        saveSelectedMonthlyCache("imsakiyem", districtId, monthKey, "imsakiyem", responseBody);
       }
     }
 
@@ -5097,7 +5101,7 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
       sourceLabel: "T.C. Diyanet / İmsakiyem API",
       providerName: "İmsakiyem API (T.C. Diyanet)",
       endpointUrl: url,
-      httpStatus: cached ? "Yerel aylık kayıt" : String(status) + " OK · " + String(ms) + " ms",
+      httpStatus: cached && cached.dataType === "imsakiyem" ? "Yerel aylık kayıt" : String(status) + " OK · " + String(ms) + " ms",
       paramsSummary: buildDiyanetIdSummary()
     };
   }
@@ -5113,26 +5117,16 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
   async function fetchFromDiyanet(p,districtObj,signal){
     const districtId=String(districtObj?.sourceIds?.diyanet||districtObj?.id||"").trim();
     if(!districtId)throw new Error("Seçilen Diyanet ilçesinin ID değeri bulunamadı.");
-    const monthKey=String(p.year)+"-"+String(p.month).padStart(2,"0"),cacheKey=districtId+"|"+monthKey;
-    const DIYANET_MONTHLY_CACHE_PREFIX="vakit.diyanet.monthly.v1.";
-    let saved=null;
-    try{saved=JSON.parse(localStorage.getItem(DIYANET_MONTHLY_CACHE_PREFIX+cacheKey)||"null");}catch(_){}
-    let rows=saved&&saved.monthKey===monthKey&&Array.isArray(saved.rows)?saved.rows:null;
-    let statusText="Yerel aylık kayıt";
+    const monthKey=String(p.year)+"-"+String(p.month).padStart(2,"0");
+    const saved=readSelectedMonthlyCache("diyanet",districtId,monthKey);
+    let rows=saved&&saved.dataType==="diyanet"&&Array.isArray(saved.data)?saved.data:null;
+    let statusText=rows?"Yerel aylık kayıt":"";
     const url=DIYANET_EZANVAKTI_API_ROOT+"/vakitler/"+encodeURIComponent(districtId);
     if(!rows){
       const response=await fetchJsonWithTimeout(url,{signal,timeoutMs:18000});
       rows=getDiyanetApiRows(response.data);
       if(!rows.length)throw new Error("Diyanet API vakit listesi boş veya beklenmeyen biçimde.");
-      try{
-        localStorage.setItem(DIYANET_MONTHLY_CACHE_PREFIX+cacheKey,JSON.stringify({monthKey,savedAt:new Date().toISOString(),rows}));
-        const oldKeys=[];
-        for(let i=0;i<localStorage.length;i++){
-          const key=localStorage.key(i);
-          if(key&&key.startsWith(DIYANET_MONTHLY_CACHE_PREFIX+districtId+"|")&&key!==DIYANET_MONTHLY_CACHE_PREFIX+cacheKey)oldKeys.push(key);
-        }
-        oldKeys.forEach(key=>localStorage.removeItem(key));
-      }catch(_){}
+      saveSelectedMonthlyCache("diyanet",districtId,monthKey,"diyanet",rows);
       statusText=String(response.status)+" OK · "+String(response.ms)+" ms";
     }
     const isoDate=dateKey(p),dateFields=["MiladiTarihKisaIso8601","MiladiTarihUzunIso8601","MiladiTarihKisa","MiladiTarihUzun"];
