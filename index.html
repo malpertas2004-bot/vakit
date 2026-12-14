@@ -1921,7 +1921,7 @@ details.nav-item > summary:hover{background:#163b30}
       getImsakiyemEnglishObjectLabel(item?.city) ||
       getImsakiyemExplicitEnglishLabel(item?.translations) ||
       getImsakiyemExplicitEnglishLabel(item?.names) || "";
-    const displayTr = rawTr || (kind === "country" ? sourceEn : "");
+    const displayTr = rawTr;
     // Keep an English fallback only when it was explicitly supplied by the API.
     const displayEn = sourceEn;
     if (!id || (!displayTr && !displayEn) || isNonAdministrativeLocationName(displayTr, displayEn)) return null;
@@ -2254,24 +2254,9 @@ details.nav-item > summary:hover{background:#163b30}
 
   function getLocalizedLocationName(obj) {
     if (!obj) return "";
-     const isDiyanet=obj.catalogSource==="diyanet"||Object.prototype.hasOwnProperty.call(obj.sourceIds||{},"diyanet");
-     if(isDiyanet)return state.lang==="tr"?String(obj.nameTr||obj.apiName||obj.nameEn||""):String(obj.nameEn||obj.nameTr||obj.apiName||"");
-    const isImsakiyem = obj.catalogSource === "imsakiyem" ||
-      Object.prototype.hasOwnProperty.call(obj.sourceIds || {}, "imsakiyem");
-    if (isImsakiyem) {
-      const sourceName = obj.nameTr || obj.apiName || obj.name || obj.nameEn || obj.nameNl || "";
-      const displaySourceName = getLocationDisplaySourceName(obj, sourceName);
-      if (state.lang === "tr") return displaySourceName;
-
-      // İmsakiyem's explicit name_en is used in both English and Dutch UI.
-      // Only translate the Turkish source to English when the API has no
-      // English label for this location.
-      const englishName = String(obj.nameEn || "").trim();
-      const hasEnglishApiName = obj.hasExplicitEnglishName === true ||
-        obj.sourceNameLang === "en" || obj.sourceNameLang === "tr/en";
-      return String((hasEnglishApiName && englishName) || obj.displayNames?.en || displaySourceName || "");
-    }
-    return String(obj.apiName || obj.name || obj.nameTr || obj.nameEn || obj.nameNl || "");
+    // Konum adları uygulama dili ne olursa olsun Türkçe gösterilir.
+    const sourceName = obj.nameTr || obj.apiName || obj.name || "";
+    return getLocationDisplaySourceName(obj, sourceName);
   }
 
   const getApiQueryEn = obj => fixTurkishText(obj?.nameEn || obj?.nameTr || "");
@@ -2358,9 +2343,9 @@ details.nav-item > summary:hover{background:#163b30}
           aladhanCountryName: $("aladhanCountryInput")?.value || "",
           aladhanStateName: $("aladhanStateInput")?.value || "",
           aladhanCityName: $("aladhanCityInput")?.value || "",
-          providerCityName: state.selectedDistrict?.nameEn || state.selectedDistrict?.nameTr || "",
-          providerStateName: state.selectedState?.nameEn || state.selectedState?.nameTr || "",
-          providerCountryName: state.selectedCountry?.nameEn || state.selectedCountry?.nameTr || "",
+          providerCityName: state.selectedDistrict?.nameTr || state.selectedDistrict?.apiName || "",
+          providerStateName: state.selectedState?.nameTr || state.selectedState?.apiName || "",
+          providerCountryName: state.selectedCountry?.nameTr || state.selectedCountry?.apiName || "",
           providerLat: Number.isFinite(Number(state.selectedDistrict?.lat)) ? Number(state.selectedDistrict.lat) : null,
           providerLng: Number.isFinite(Number(state.selectedDistrict?.lng)) ? Number(state.selectedDistrict.lng) : null,
           providerTimezone: state.zone || DEFAULT_ZONE,
@@ -5036,22 +5021,63 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
     ).join(" ").trim();
   }
 
+  const IMSAKIYEM_MONTHLY_CACHE_PREFIX = "vakit.imsakiyem.monthly.v1.";
+
+  function readImsakiyemMonthlyCache(cacheKey) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(IMSAKIYEM_MONTHLY_CACHE_PREFIX + cacheKey) || "null");
+      return saved && saved.monthlyPayload ? saved : null;
+    } catch (_) { return null; }
+  }
+
+  function saveImsakiyemMonthlyCache(cacheKey, monthlyPayload) {
+    try {
+      localStorage.setItem(IMSAKIYEM_MONTHLY_CACHE_PREFIX + cacheKey, JSON.stringify({
+        savedAt: new Date().toISOString(), monthlyPayload
+      }));
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith(IMSAKIYEM_MONTHLY_CACHE_PREFIX)) keys.push(key);
+      }
+      keys.sort();
+      while (keys.length > 3) localStorage.removeItem(keys.shift());
+    } catch (_) {}
+  }
+
   async function fetchFromImsakiyem(isoDate, districtObj, signal) {
     const districtId = await resolveImsakiyemDistrictId(districtObj, "imsakiyem");
-    const params = new URLSearchParams({
-      district: districtId,
-      date: isoDate,
-      period: "daily"
-    });
-    const url = IMSAKIYEM_API_V2_ROOT + "/times?" + params.toString();
-    const { data: responseBody, status, ms } = await fetchJsonWithTimeout(url, { signal });
+    const monthKey = isoDate.slice(0, 7);
+    const cacheKey = districtId + "." + monthKey;
+    const cached = readImsakiyemMonthlyCache(cacheKey);
+    let responseBody, status = 200, ms = 0, url;
+
+    // Yeni ayın ilk kontrolünde aylık veri alınır; sonraki günlerde kayıtlı
+    // aylık kopya kullanılır. Böylece ayın 1'i 00.00 kontrolü kalıcı olur.
+    if (cached) {
+      responseBody = cached.monthlyPayload;
+      url = IMSAKIYEM_API_V2_ROOT + "/times?district=" + encodeURIComponent(districtId) +
+        "&date=" + encodeURIComponent(isoDate) + "&period=monthly";
+    } else {
+      const params = new URLSearchParams({ district: districtId, date: isoDate, period: "monthly" });
+      url = IMSAKIYEM_API_V2_ROOT + "/times?" + params.toString();
+      const result = await fetchJsonWithTimeout(url, { signal });
+      responseBody = result.data;
+      status = result.status;
+      ms = result.ms;
+      if (isImsakiyemApiFailure(responseBody)) {
+        throw new Error(getImsakiyemApiErrorMessage(responseBody, "Aylık namaz vakitleri alınamadı."));
+      }
+      if (getImsakiyemPrayerRecord(responseBody, isoDate)) {
+        saveImsakiyemMonthlyCache(cacheKey, responseBody);
+      }
+    }
 
     if (isImsakiyemApiFailure(responseBody)) {
       throw new Error(getImsakiyemApiErrorMessage(responseBody, "Namaz vakitleri alınamadı."));
     }
-
     const item = getImsakiyemPrayerRecord(responseBody, isoDate);
-    if (!item) throw new Error("İmsakiyem yanıtında seçilen tarih için vakit kaydı bulunamadı.");
+    if (!item) throw new Error("İmsakiyem aylık yanıtında seçilen tarih için vakit kaydı bulunamadı.");
     const timesMap = item?.times ?? item?.prayer_times ?? item?.prayerTimes ??
       item?.vakitler ?? item?.timings ?? item;
     if (!timesMap) throw new Error("İmsakiyem yanıtında vakit alanı bulunamadı.");
@@ -5071,7 +5097,7 @@ if(mode==="diyanet"&&state.selectedDistrict)await loadTimes({silentHourly:false}
       sourceLabel: "T.C. Diyanet / İmsakiyem API",
       providerName: "İmsakiyem API (T.C. Diyanet)",
       endpointUrl: url,
-      httpStatus: String(status) + " OK · " + String(ms) + " ms",
+      httpStatus: cached ? "Yerel aylık kayıt" : String(status) + " OK · " + String(ms) + " ms",
       paramsSummary: buildDiyanetIdSummary()
     };
   }
