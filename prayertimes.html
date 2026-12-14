@@ -1924,7 +1924,7 @@ details.nav-item > summary:hover{background:#163b30}
     const displayTr = rawTr;
     // Keep an English fallback only when it was explicitly supplied by the API.
     const displayEn = sourceEn;
-    if (!id || (!displayTr && !displayEn) || isNonAdministrativeLocationName(displayTr, displayEn)) return null;
+    if (!id || !displayTr || isNonAdministrativeLocationName(displayTr, displayEn)) return null;
     const geo = item?.coordinates || item?.coordinate || item?.location || item?.geo || {};
     const latRaw = item?.latitude ?? item?.lat ?? item?.Latitude ?? item?.Lat ?? geo?.latitude ?? geo?.lat ?? geo?.Latitude ?? geo?.y;
     const lngRaw = item?.longitude ?? item?.lng ?? item?.lon ?? item?.Longitude ?? item?.Lon ?? geo?.longitude ?? geo?.lng ?? geo?.lon ?? geo?.Longitude ?? geo?.x;
