@@ -5,42 +5,82 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#081b17">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>Akıllı Ev Paneli</title>
+<title>Ezan Vakitleri Paneli</title>
 <style>
-:root{color-scheme:dark;--bg:#081b17;--panel:#102d27;--line:#31564b;--gold:#d9c69a;--muted:#a9bdb4;--white:#f7f8f5}
+:root{color-scheme:dark;--bg:#081b17;--panel:#102d27;--line:#31564b}
 *{box-sizing:border-box}
-html,body{margin:0;width:100%;height:100%;background:var(--bg);color:var(--white);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-body{display:flex;flex-direction:column;overflow:hidden;padding:10px;gap:10px}
-.prayer-area{height:52%;min-height:220px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel)}
-.prayer-area iframe{width:100%;height:100%;border:0;background:var(--bg)}
-.controls{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.device{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;min-width:0;padding:12px 8px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,#173c31,var(--panel));color:var(--white);text-decoration:none;text-align:center;cursor:pointer}
-.device:active{transform:scale(.985);background:#21483d}
-.device svg{width:clamp(28px,5vw,46px);height:clamp(28px,5vw,46px);stroke:var(--gold);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.device strong{font-size:clamp(13px,2.1vw,20px)}
-.device small{font-size:clamp(10px,1.4vw,13px);color:var(--muted);line-height:1.35}
-.note{font-size:10px;color:var(--muted);text-align:center;margin:0}
-@media(max-height:430px){body{padding:6px;gap:6px}.prayer-area{height:55%;min-height:170px}.controls{gap:6px}.device{padding:6px}}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg)}
+body{padding:10px}
+main{width:100%;height:100%;max-width:none;margin:0}
+.prayer-area{width:100%;height:100%;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:var(--panel);box-shadow:0 12px 35px rgba(0,0,0,.24)}
+.prayer-area iframe{display:block;width:100%;height:100%;border:0;background:var(--bg)}
+@media(max-height:430px){body{padding:5px}.prayer-area{border-radius:12px}}
 </style>
 </head>
 <body>
+<main>
 <section class="prayer-area" aria-label="Ezan vakitleri">
-  <iframe src="./prayertimes.html" title="Ezan vakitleri" loading="eager"></iframe>
+<iframe id="prayerFrame" src="./prayertimes.html" title="Ezan vakitleri" loading="eager"></iframe>
 </section>
-<nav class="controls" aria-label="Akıllı ev cihazları">
-  <a class="device" href="intent://#Intent;scheme=android-app;package=com.theswitchbot.switchbot;end" aria-label="SwitchBot uygulamasını aç">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
-    <strong>SwitchBot</strong><small>Kilit kontrolü<br>Uygulamayı aç</small>
-  </a>
-  <a class="device" href="intent://#Intent;scheme=android-app;package=com.tplink.iot;end" aria-label="Tapo uygulamasını aç, C400 kamerasını seç">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h9l3 3h2a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="11" cy="13" r="3"/><path d="m17 6 2-2"/></svg>
-    <strong>Tapo C400</strong><small>Canlı görüntü için<br>Tapo'yu aç</small>
-  </a>
-  <a class="device" href="intent://#Intent;scheme=android-app;package=com.tplink.iot;end" aria-label="Tapo uygulamasını aç, D235 kapı zilini seç">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg>
-    <strong>Tapo D235</strong><small>Kapı kamerası ve zil<br>Tapo'yu aç</small>
-  </a>
-</nav>
-<p class="note">Kamera düğmeleri Tapo uygulamasını açar; canlı görüntü için ilgili cihazı uygulama içinden seç.</p>
+</main>
+<script>
+(function(){
+  const frame=document.getElementById("prayerFrame");
+  function compactPrayerView(){
+    try{
+      const doc=frame.contentDocument;
+      if(!doc||!doc.head)return;
+      if(doc.getElementById("panelCompactStyles"))return;
+      const style=doc.createElement("style");
+      style.id="panelCompactStyles";
+      style.textContent=String.raw`
+        html,body{height:100%!important;min-height:0!important;overflow:hidden!important}
+        body{padding:10px 12px!important;min-height:0!important;background:radial-gradient(ellipse at top,#173b30 0%,#081b17 65%)!important}
+        main{width:100%!important;height:100%!important;max-width:none!important;margin:0!important;display:flex!important;flex-direction:column!important;gap:10px!important}
+        .top{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;flex-wrap:wrap!important;text-align:left!important;padding:4px 8px 0!important}
+        #topMark,.calendar-switch,.hijri{display:none!important}
+        .top h1{font-size:clamp(20px,3vw,30px)!important;margin:0!important;line-height:1.15!important}
+        .date{font-size:clamp(11px,1.5vw,14px)!important}
+        .clock-group{margin:0!important;gap:8px!important;flex-wrap:nowrap!important}
+        .clock-item{gap:3px!important}
+        .clock-label{font-size:10px!important}
+        .clock{font-size:clamp(13px,1.8vw,18px)!important;padding:5px 10px!important}
+        .panel{flex:1!important;min-height:0!important;margin:0!important;padding:12px 16px!important;border-radius:16px!important;display:flex!important;flex-direction:column!important;justify-content:center!important}
+        .nextlabel{font-size:clamp(12px,1.7vw,15px)!important}
+        .countrow{margin-top:3px!important;align-items:center!important}
+        .count{font-size:clamp(25px,4.2vw,40px)!important}
+        .remain{font-size:12px!important}
+        .list{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:8px!important;margin-top:12px!important}
+        .prayer{min-width:0!important;display:flex!important;flex-direction:column!important;justify-content:center!important;gap:5px!important;text-align:center!important;padding:12px 5px!important;border:1px solid var(--line)!important;border-radius:11px!important;background:#0d261f!important;font-size:clamp(11px,1.5vw,14px)!important}
+        .prayer .time{font-size:clamp(17px,2.4vw,23px)!important}
+        .prayer.active{padding:12px 5px!important;border-color:var(--gold)!important}
+        .actions,.status,.card,.lang-bar,body>footer{display:none!important}
+        @media(max-width:600px){
+          body{padding:7px!important}
+          .top{gap:6px!important;padding:2px 4px 0!important}
+          .top h1{font-size:18px!important}
+          .clock-group{gap:4px!important}
+          .clock{font-size:12px!important;padding:4px 7px!important}
+          .list{gap:4px!important}
+          .prayer{padding:9px 2px!important}
+          .prayer .time{font-size:15px!important}
+        }
+        @media(max-height:430px){
+          body{padding:5px 8px!important}
+          main{gap:5px!important}
+          .top{padding:0 5px!important}
+          .panel{padding:7px 12px!important}
+          .list{margin-top:6px!important}
+          .prayer{padding:7px 3px!important}
+          .prayer.active{padding:7px 3px!important}
+        }
+      `;
+      doc.head.appendChild(style);
+    }catch(error){console.warn("Panel görünümü uygulanamadı:",error)}
+  }
+  frame.addEventListener("load",compactPrayerView);
+  if(frame.contentDocument&&frame.contentDocument.readyState==="complete")compactPrayerView();
+})();
+</script>
 </body>
 </html>
