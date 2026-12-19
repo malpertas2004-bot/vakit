@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#081b17">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Akıllı Ev Paneli</title>
+<style>
+:root{color-scheme:dark;--bg:#081b17;--panel:#102d27;--line:#31564b;--gold:#d9c69a;--muted:#a9bdb4;--white:#f7f8f5}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;background:var(--bg);color:var(--white);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+body{display:flex;flex-direction:column;overflow:hidden;padding:10px;gap:10px}
+.prayer-area{height:52%;min-height:220px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel)}
+.prayer-area iframe{width:100%;height:100%;border:0;background:var(--bg)}
+.controls{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.device{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;min-width:0;padding:12px 8px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,#173c31,var(--panel));color:var(--white);text-decoration:none;text-align:center;cursor:pointer}
+.device:active{transform:scale(.985);background:#21483d}
+.device svg{width:clamp(28px,5vw,46px);height:clamp(28px,5vw,46px);stroke:var(--gold);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.device strong{font-size:clamp(13px,2.1vw,20px)}
+.device small{font-size:clamp(10px,1.4vw,13px);color:var(--muted);line-height:1.35}
+.note{font-size:10px;color:var(--muted);text-align:center;margin:0}
+@media(max-height:430px){body{padding:6px;gap:6px}.prayer-area{height:55%;min-height:170px}.controls{gap:6px}.device{padding:6px}}
+</style>
+</head>
+<body>
+<section class="prayer-area" aria-label="Ezan vakitleri">
+  <iframe src="./prayertimes.html" title="Ezan vakitleri" loading="eager"></iframe>
+</section>
+<nav class="controls" aria-label="Akıllı ev cihazları">
+  <a class="device" href="intent://#Intent;scheme=android-app;package=com.theswitchbot.switchbot;end" aria-label="SwitchBot uygulamasını aç">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
+    <strong>SwitchBot</strong><small>Kilit kontrolü<br>Uygulamayı aç</small>
+  </a>
+  <a class="device" href="intent://#Intent;scheme=android-app;package=com.tplink.iot;end" aria-label="Tapo uygulamasını aç, C400 kamerasını seç">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h9l3 3h2a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="11" cy="13" r="3"/><path d="m17 6 2-2"/></svg>
+    <strong>Tapo C400</strong><small>Canlı görüntü için<br>Tapo'yu aç</small>
+  </a>
+  <a class="device" href="intent://#Intent;scheme=android-app;package=com.tplink.iot;end" aria-label="Tapo uygulamasını aç, D235 kapı zilini seç">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg>
+    <strong>Tapo D235</strong><small>Kapı kamerası ve zil<br>Tapo'yu aç</small>
+  </a>
+</nav>
+<p class="note">Kamera düğmeleri Tapo uygulamasını açar; canlı görüntü için ilgili cihazı uygulama içinden seç.</p>
+</body>
+</html>
